@@ -252,8 +252,41 @@ class Quiz {
   createQuestion(d) {
   // { alpha, answers: [word, word], correct, incorrect, nextScheduled,
   //   cardbox, difficulty, words: { WORD: [ info ], WORD: [ info ] etc } }
-    this.questions.push(new Question(d, this.submitStrict, this.quizid));
+    // Ad-hoc questions carry quizid -1 in the response; normal questions use
+    // the quiz this object was created for.
+    let quizid = (typeof d.quizid === 'undefined') ? this.quizid : d.quizid;
+    this.questions.push(new Question(d, this.submitStrict, quizid));
     this.questionsLoaded++;
+  }
+
+  loadBlankQuestion(alpha, source) {
+    // Fetch a blank (?) drill for `alpha` and make it the current question.
+    // The response is ephemeral: quizid -1 and no quiz_user_detail row.
+    // Resolves with the new question, or rejects with blankUnavailable set
+    // when the server cannot find a qualifying blank. Returns null when the
+    // source question changed or was submitted while the request was in flight.
+    let self = this;
+    let d = { isCardbox: false, alpha: alpha, blank: true };
+    return fetchWithAuth("getQuestions", {method:"POST",body:JSON.stringify(d)})
+      .then(response => { if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
+                         return response.json(); })
+      .then(responseData => {
+        if (source && (self.questions[0] !== source || source.submitted)) {
+          return null;
+        }
+        if (!responseData.questions || responseData.questions.length === 0) {
+          let reason = (responseData.blank && responseData.blank.reason) ||
+                       'No blank question is available for these letters.';
+          let error = new Error(reason);
+          error.blankUnavailable = true;
+          throw error;
+        }
+        let question = new Question(responseData.questions[0], self.submitStrict,
+                                    responseData.questions[0].quizid);
+        self.questions = [question];
+        self.questionsLoaded = 1;
+        return question;
+      });
   }
 
 
@@ -339,6 +372,7 @@ class Question {
     this.readyToSubmit = true;
     this.submitStrict = submitStrict;
     this.quizid = quizid;
+    this.ephemeral = !!response.ephemeral;
     this.hasHTTPError = false;
   }
 
@@ -466,9 +500,10 @@ processSubmissionResult(response, correct) {
     this.nextScheduled = auxData.nextScheduled ?? -1;
     this.cardbox = auxData.cardbox ?? -1;
 
-    // Update overview if needed
+    // Update overview if needed. Ad-hoc (blank drill) questions are not part
+    // of any quiz or cardbox list, so leave the overview alone.
     const isCardbox = (this.quizid === -1);
-    if (overview.data.activeList) {
+    if (!this.ephemeral && overview.data.activeList) {
         if (isCardbox || response.cardboxUpdated) {
             overview.fetchCardboxSummary();
         }

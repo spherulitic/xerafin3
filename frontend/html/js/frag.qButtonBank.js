@@ -87,6 +87,11 @@ QButtonBank.prototype = {
 				'content':'<i class="fas fa-info-circle"></i><span style="font-variant:small-caps;font-size:0.5em;line-height:0;">alpha</span>',
 				'func': function(){showAlphaStats(that.data.alpha);},
 				'title': 'Show Alphagram Info'
+			},
+			{
+				'content':'<i class="fas fa-question"></i>',
+				'func': function(){that.action('BUT_BLK_QST');},
+				'title': 'Make a blank (?) question'
 			}
 
 		]
@@ -95,8 +100,8 @@ QButtonBank.prototype = {
 		let that=this;
 		this.container = document.createElement('div');
 		$(this.container).addClass('quizButtonRow');
-		let firstRow = !(isMobile()) ? {'data':[this.buttonData[0],this.buttonData[1],this.buttonData[2],this.buttonData[8],this.buttonData[3]], 'weight':[1,1,1,1,1]}
-		: {'data':[this.buttonData[0],this.buttonData[1],this.buttonData[2],this.buttonData[3]], 'weight':[1,1,1,1]};
+		let firstRow = !(isMobile()) ? {'data':[this.buttonData[0],this.buttonData[1],this.buttonData[2],this.buttonData[9],this.buttonData[8],this.buttonData[3]], 'weight':[1,1,1,1,1,1]}
+		: {'data':[this.buttonData[0],this.buttonData[1],this.buttonData[2],this.buttonData[9],this.buttonData[3]], 'weight':[1,1,1,1,1]};
 		this.firstRow = this.createButtonRow(firstRow);
 		this.advanced = document.createElement('div');
 		$(this.advanced).addClass('quizAdvancedBox');
@@ -115,12 +120,31 @@ QButtonBank.prototype = {
 
 	},
 	toggleButtons:function(state){
-		$(this.firstRow).find('div>button').filter(':eq(0), :eq(1), :eq(2)').prop('disabled',state);
+		$(this.firstRow).find('div>button').filter(':eq(0), :eq(1), :eq(2), :eq(3)').prop('disabled',state);
 		$(this.secondRow).find('div>button').filter(':eq(2)').prop('disabled',state);
+	},
+	setBlankAvailability:function(alpha){
+		let reason = '';
+		if (isBlankAlpha(alpha)) {
+			reason = 'This question already has a blank';
+		}
+		else if (typeof alpha !== 'string' || alpha.length<2) {
+			reason = 'This alphagram is too short to make a blank question';
+		}
+		else if (alpha.length>15) {
+			reason = 'Blank questions are not available for alphagrams longer than 15 letters';
+		}
+		this.disableBlank(reason);
+	},
+	disableBlank:function(reason){
+		let button = $(this.firstRow).find('div>button').filter(':eq(3)');
+		button.prop('disabled',!!reason);
+		button.attr('title',reason || 'Make a blank (?) question');
 	},
 	start:function(data){
 		this.data = data;
 		this.toggleButtons(false);
+		this.setBlankAvailability(this.data.alpha);
 		$(this.secondRow).find('div>button').filter(':eq(0)').prop('disabled',(this.data.alpha.length<5 || isBlankAlpha(this.data.alpha)));
 		$(this.thirdRow).find('div>button').filter(':eq(1)').prop('disabled',Number(this.data.quizid)===-1);
 		$(this.secondRow).find('div>button').filter(':eq(2)').prop('disabled',(this.data.alpha.length===2));

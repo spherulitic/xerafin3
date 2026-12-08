@@ -2,6 +2,7 @@ import os, time
 from logging.config import dictConfig
 import urllib
 import json
+import random
 from functools import lru_cache
 from datetime import datetime
 from flask import jsonify, request, g
@@ -39,6 +40,8 @@ QUIZ_TYPE_BLANK = 8
 
 BLANK_MIN_ANSWERS = 1
 BLANK_MAX_ANSWERS = 10
+BLANK_DRILL_MAX_ANSWERS = 20  # on-demand blank drills stay manageable
+MAX_BLANK_CORE_LENGTH = 14    # mirrors the lexicon; longest answer is 15
 
 class QuizGenerationError(RuntimeError):
   '''A periodic quiz could not be generated; nothing was stored.'''
@@ -151,76 +154,70 @@ def getSubscriptions():
 
 @app.route("/getQuestions", methods=["GET", "POST"])
 def getQuestions():
-  '''Return a list of questions to the client'''
-  params = request.get_json(force=True)
-  result = {"questions": [ ] }
-  isCardbox = params.get('isCardbox', True)
+  '''Return a list of questions to the client.
 
-  if isCardbox:
+     Non-cardbox quizzes normally return the next numQuestions rows. A request
+     carrying "alpha" asks for exactly one key instead (numQuestions is
+     ignored); with "blank": true the key is a plain alphagram and the server
+     picks one blank (?) version of it. Ad-hoc questions never enter the quiz
+     or the cardbox.
+  '''
+  params = request.get_json(force=True)
+  isCardbox = params.get('isCardbox', True)
+  requestedAlpha = params.get("alpha", None)
+
+  if isCardbox and not requestedAlpha:
     url = 'http://cardbox:5000/getQuestions'
     response = xu.check401(requests.post(url, headers=g.headers, json=params))
     return jsonify(response.json())
-  else:
-    # Build a non-cardbox quiz
-    numQuestions = params.get("numQuestions", 1)
-    quizid = int(params.get("quizid", -1))
-    lock = params.get("lock", False)
-    requestedAlpha = params.get("alpha", None)
 
-    # xerafinLib.getQuestions returns something like { "ALPHAGRAM": [WORD, WORD, WORD] }
-    # FYI - the None here is to filter on question length, which is currently disabled
+  # Build a non-cardbox quiz
+  numQuestions = params.get("numQuestions", 1)
+  quizid = int(params.get("quizid", -1))
+  lock = params.get("lock", False)
 
-    # Note if requestedAlpha is populated, numQuestions is ignored
+  if requestedAlpha:
+    return _get_requested_question(params, requestedAlpha, quizid)
 
-    if requestedAlpha:
-      pass # to be implemented later
-#      questions = {requestedAlpha: xerafinLib.getAnagrams(requestedAlpha, userid)}
+  questions = getNonCardboxQuestions(numQuestions, quizid)
+  result = {"questions": [ ] }
+  # eof is the only exhaustion signal the interface reads. It applies to
+  # non-cardbox quizzes only: they are backed by a finite list of rows, so a
+  # short response means the quiz is done. Cardbox never reports exhaustion.
+  result["eof"] = len(questions) != numQuestions
+
+  for alpha in questions.keys():
+    result["questions"].append(_build_question(alpha, questions[alpha], quizid,
+                                               lock=lock))
+
+  return jsonify(result)
+
+def _get_requested_question(params, requestedAlpha, quizid):
+  '''Serve one ad-hoc question by key, or a blank drill derived from it.'''
+  blankRequested = bool(params.get("blank", False))
+  if not _is_canonical_key(requestedAlpha, allow_blank=not blankRequested):
+    expected = 'an alphagram' if blankRequested else 'an alphagram or a blank key'
+    return jsonify({'error': f'alpha must be {expected}'}), 400
+
+  try:
+    if blankRequested:
+      alpha, answers, reason = _choose_blank_question(requestedAlpha)
+      if alpha is None:
+        return jsonify({
+          "questions": [],
+          "blank": {"status": "none", "reason": reason},
+        })
     else:
-      questions = getNonCardboxQuestions(numQuestions, quizid)
+      alpha = requestedAlpha
+      answers = _get_many_anagrams([alpha]).get(alpha, [ ])
+  except QuizGenerationError as e:
+    app.logger.error('Failed to build requested question %s: %s',
+                     requestedAlpha, e)
+    return jsonify({'error': str(e)}), 502
 
-    # eof is the only exhaustion signal the interface reads. It applies to
-    # non-cardbox quizzes only: they are backed by a finite list of rows, so a
-    # short response means the quiz is done. Cardbox never reports exhaustion.
-    if len(questions) != numQuestions:
-      result["eof"] = True
-    else:
-      result["eof"] = False
-
-    for alpha in questions.keys():
-
-      template = { }
-      template["alpha"] = alpha
-      template["answers"] = questions[alpha]
-      # Blank questions never enter the cardbox, so aux info for one is always
-      # empty. Skip the round trip rather than ask for known-empty data.
-      if _is_blank(alpha):
-        auxInfo = { }
-      else:
-        url = 'http://cardbox:5000/getAuxInfo'
-        data = {"alpha": alpha}
-        auxInfo = xu.check401(requests.post(url, headers=g.headers, json=data)).json()["aux"]
-      template["correct"] = auxInfo.get("correct")
-      template["incorrect"] = auxInfo.get("incorrect")
-      template["nextScheduled"] = auxInfo.get("nextScheduled")
-      template["cardbox"] = auxInfo.get("cardbox")
-      template["difficulty"] = auxInfo.get("difficulty")
-      # Server-decided highlight/eligibility flag: word is in the cardbox and due
-      template["cardboxEligible"] = (auxInfo.get("cardbox") is not None
-                                     and auxInfo.get("difficulty") != 4)
-      template["words"] = { }
-      if lock:
-        checkOut(alpha, quizid, lock)
-      lex_service = 'http://lexicon:5000'
-      for word in template["answers"]:
-        word_json = {"word": word}
-        word_info = xu.check401(requests.post(f'{lex_service}/getWordInfo', headers=g.headers, json=word_json)).json()
-        inner_hooks = xu.check401(requests.post(f'{lex_service}/getDots', headers=g.headers, json=word_json)).json()
-     # [ front hooks, back hooks, definition, [inner hooks], lexicon symbols ]
-        template["words"][word] = [ word_info.get("front_hooks", ""), word_info.get("back_hooks", ""),
-          word_info.get("definition") or "", inner_hooks, word_info.get("lexicon_symbols") ]
-      result["questions"].append(template)
-
-    return jsonify(result)
+  return jsonify({"questions": [
+    _build_question(alpha, answers, quizid, ephemeral=True, use_cardbox=False)
+  ]})
 
 def _cardbox_op(alpha, target, correct):
   '''Reschedule alpha exactly in `target` (correct) or demote it (wrong).
@@ -248,6 +245,130 @@ def _is_blank(alpha):
   '''True for a blank question key ("AAIINR?"). Blank keys never touch the
      cardbox, so every cardbox path is skipped for them. '''
   return isinstance(alpha, str) and '?' in alpha
+
+def _is_canonical_key(alpha, allow_blank=False):
+  '''Validate a question key: uppercase letters, sorted, optional trailing ?.'''
+  if not isinstance(alpha, str) or not alpha:
+    return False
+  if alpha.endswith('?'):
+    if not allow_blank:
+      return False
+    core = alpha[:-1]
+  else:
+    core = alpha
+  if not core or any(char < 'A' or char > 'Z' for char in core):
+    return False
+  return core == ''.join(sorted(core))
+
+def _blank_candidates(alpha):
+  '''Return (removed letter, core, key) for each distinct letter in alpha.
+
+     Removing repeated letters yields the same core, so only one candidate per
+     distinct letter is kept. Candidates are in removed-letter order.
+  '''
+  candidates = [ ]
+  seen = set()
+  for letter in sorted(set(alpha)):
+    core = ''.join(sorted(alpha.replace(letter, '', 1)))
+    key = f'{core}?'
+    if key in seen:
+      continue
+    seen.add(key)
+    candidates.append((letter, core, key))
+  return candidates
+
+def _get_many_anagrams(keys):
+  '''Fetch {key: [words]} for one or more plain/blank keys from the lexicon.'''
+  url = 'http://lexicon:5000/getManyAnagrams'
+  response = xu.check401(
+    requests.post(url, headers=g.headers, json={"alphagrams": keys}, timeout=60))
+  if response.status_code != 200:
+    try:
+      detail = response.json().get('error', '')
+    except (AttributeError, ValueError):
+      detail = (response.text or '')[:200]
+    raise QuizGenerationError(
+      f'{url} returned {response.status_code}: {detail}')
+  return response.json()
+
+def _choose_blank_question(alpha, choice=None):
+  '''Pick one blank (?) drill derived from a plain alphagram.
+
+     A candidate is acceptable when it has at least one more answer than the
+     original and no more than BLANK_DRILL_MAX_ANSWERS answers. The pick is
+     uniform across acceptable candidates, so exercising the control again on
+     the same alphagram does not always produce the same question. `choice`
+     may be injected for deterministic tests.
+  '''
+  choice = random.choice if choice is None else choice
+  if len(alpha) < 2:
+    return None, None, 'alphagram is too short to make a blank question'
+  if len(alpha) > MAX_BLANK_CORE_LENGTH + 1:
+    return None, None, (
+      f'alphagram is longer than {MAX_BLANK_CORE_LENGTH + 1} letters')
+
+  candidates = _blank_candidates(alpha)
+  anagrams = _get_many_anagrams([alpha] + [key for _, _, key in candidates])
+  sourceCount = len(anagrams.get(alpha, [ ]))
+  better = [ ]
+  acceptable = [ ]
+  for _, _, key in candidates:
+    count = len(anagrams.get(key, [ ]))
+    if count > sourceCount:
+      better.append(key)
+      if count <= BLANK_DRILL_MAX_ANSWERS:
+        acceptable.append(key)
+
+  if not acceptable:
+    if better:
+      reason = (f'no blank version of {alpha} with {BLANK_DRILL_MAX_ANSWERS} '
+                'or fewer answers has more solutions')
+    else:
+      reason = f'no blank version of {alpha} has more answers'
+    return None, None, reason
+
+  key = choice(acceptable)
+  return key, anagrams[key], None
+
+def _build_question(alpha, answers, quizid, lock=False, use_cardbox=True,
+                    ephemeral=False):
+  '''Build the question shape the quiz UI consumes.'''
+  template = { }
+  template["alpha"] = alpha
+  template["answers"] = answers
+  if ephemeral:
+    # Ad-hoc questions are not part of a quiz: submitQuestion must not touch a
+    # quiz_user_detail row, and the UI skips overview refreshes on completion.
+    template["ephemeral"] = True
+    template["quizid"] = -1
+  # Blank questions never enter the cardbox, so aux info for one is always
+  # empty. Skip the round trip rather than ask for known-empty data.
+  if use_cardbox and not _is_blank(alpha):
+    url = 'http://cardbox:5000/getAuxInfo'
+    data = {"alpha": alpha}
+    auxInfo = xu.check401(requests.post(url, headers=g.headers, json=data)).json()["aux"]
+  else:
+    auxInfo = { }
+  template["correct"] = auxInfo.get("correct")
+  template["incorrect"] = auxInfo.get("incorrect")
+  template["nextScheduled"] = auxInfo.get("nextScheduled")
+  template["cardbox"] = auxInfo.get("cardbox")
+  template["difficulty"] = auxInfo.get("difficulty")
+  # Server-decided highlight/eligibility flag: word is in the cardbox and due
+  template["cardboxEligible"] = (auxInfo.get("cardbox") is not None
+                                 and auxInfo.get("difficulty") != 4)
+  template["words"] = { }
+  if lock and not ephemeral:
+    checkOut(alpha, quizid, lock)
+  lex_service = 'http://lexicon:5000'
+  for word in template["answers"]:
+    word_json = {"word": word}
+    word_info = xu.check401(requests.post(f'{lex_service}/getWordInfo', headers=g.headers, json=word_json)).json()
+    inner_hooks = xu.check401(requests.post(f'{lex_service}/getDots', headers=g.headers, json=word_json)).json()
+ # [ front hooks, back hooks, definition, [inner hooks], lexicon symbols ]
+    template["words"][word] = [ word_info.get("front_hooks", ""), word_info.get("back_hooks", ""),
+      word_info.get("definition") or "", inner_hooks, word_info.get("lexicon_symbols") ]
+  return template
 
 def _increment_stats():
   '''Bumps today's leaderboard entry via stats; one retry on 5xx or timeout.

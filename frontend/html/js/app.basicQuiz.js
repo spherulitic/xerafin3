@@ -38,6 +38,7 @@ BasicQuiz.prototype = {
     basicQuizAH.add('BUT_REV_ALP',{'action': "basicQuiz.revert", 'watch':true});
     basicQuizAH.add('BUT_TOG_TAB',{'action': "basicQuiz.toggleTable",'watch':true});
     basicQuizAH.add('BUT_SKP_QST',{'action': "basicQuiz.skipQuestion",'watch':true});
+    basicQuizAH.add('BUT_BLK_QST',{'action': "basicQuiz.blankQuestion",'watch':true});
     basicQuizAH.add('BUT_SHW_HNT',{'action': "basicQuiz.showHints",'watch':true});
     basicQuizAH.add('BUT_FOC_INP',{'action': "basicQuiz.focusInput",'watch':true});
     basicQuizAH.add('BUT_UND_QST',{'action': "basicQuiz.undoAnswer",'watch':true});
@@ -123,6 +124,7 @@ BasicQuiz.prototype = {
     basicQuizUI.update('ALP_REV_ALP');
   },
   undoAnswer:function(){
+    if (this.blankReturn) { this.restoreBlankSource(); return; }
     this.undo=true;
     this.undoTemp = this.quiz.questions[0];
     this.quiz.questions[0] = this.quiz.lastQuestion;
@@ -152,10 +154,76 @@ BasicQuiz.prototype = {
     basicQuizUI.update('INF_UPD_QST',this.quiz.questions[0]);
   },
   skipQuestion: function(){
+    // Skipping a blank drill cancels it and returns to the source question.
+    if (this.blankReturn) { this.restoreBlankSource(); return; }
     this.quiz.skipQuestion(this.quiz.questions[0].alpha);
     basicQuizUI.update('BUT_INI_END');
     this.quiz.refreshQuestions();
     this.initQuestion();
+  },
+  updateBlankAvailability: function(){
+    // A blank drill is only offered before the question has been answered;
+    // restoring a half-finished question would lose its visible progress.
+    let question = this.quiz.questions[0];
+    if (!question || this.blankReturn) { return; }
+    let bank = basicQuizUI.childUI['QButtonBank'];
+    if (!bank) { return; }
+    if (question.wrongGuess || question.unanswered.length < question.answers.length) {
+      bank.disableBlank('Finish or skip this question before making a blank drill');
+    }
+    else {
+      bank.setBlankAvailability(question.alpha);
+    }
+  },
+  blankQuestion: function(){
+    // Turn the current alphagram into an ad-hoc blank (?) drill. The original
+    // question is kept in memory and restored when the drill is finished.
+    let source = this.quiz.questions[0];
+    if (!source || this.blankReturn || this.blankLoading || isBlankAlpha(source.alpha)) {
+      return;
+    }
+    if (source.wrongGuess || source.unanswered.length < source.answers.length) {
+      basicQuizUI.update('STA_SET_CST',
+        'Finish or skip this question before making a blank drill');
+      return;
+    }
+    this.blankLoading = true;
+    basicQuizUI.update('STA_SET_LOA');
+    let quiz = this.quiz;
+    quiz.loadBlankQuestion(source.alpha, source)
+      .then(question => {
+        this.blankLoading = false;
+        if (this.quiz !== quiz) { return; }   // switched quizzes meanwhile
+        // A null result means the original changed while the request was in
+        // flight; just repopulate whatever is current.
+        if (!question) { this.populateUI(); return; }
+        this.blankReturn = source;
+        this.populateUI();
+      })
+      .catch(error => {
+        this.blankLoading = false;
+        if (this.quiz !== quiz) { return; }
+        console.error("Error loading blank question:", error);
+        if (error.blankUnavailable) {
+          basicQuizUI.update('STA_SET_CST', error.message);
+          if (basicQuizUI.childUI['QButtonBank']) {
+            basicQuizUI.childUI['QButtonBank'].disableBlank(error.message);
+          }
+        }
+        else {
+          basicQuizUI.update('STA_SET_CST', "Connection Error Fetching Blank Question");
+        }
+      });
+  },
+  restoreBlankSource: function(){
+    // Return from a blank drill to the question it came from.
+    if (!this.blankReturn) { return false; }
+    this.quiz.questions = [this.blankReturn];
+    this.quiz.questionsLoaded = 1;
+    this.blankReturn = null;
+    this.undo = false;
+    this.populateUI();
+    return true;
   },
   focusInput:function(){
     basicQuizUI.update('INP_RET_FOC');
@@ -165,6 +233,7 @@ BasicQuiz.prototype = {
     (this.hints>this.quiz.questions[0].alpha.length-2) ? basicQuizUI.update('BUT_DIS_HNT'):basicQuizUI.update('TBL_SHW_HNT');
   },
   nextQuestion: function(){
+    if (this.blankReturn) { this.restoreBlankSource(); return; }
     basicQuizUI.update('INP_LOK_STA');
     if (this.undo)
     {
@@ -301,7 +370,8 @@ BasicQuiz.prototype = {
         'cardboxEligible': this.quiz.questions[0].cardboxEligible,
         'question': this.quiz.questions[0]
       });
-      basicQuizUI.update("BUT_UND_QST", (this.undo || this.quiz.lastQuestion===null));
+      // Undo also cancels a blank drill back to the source question.
+      basicQuizUI.update("BUT_UND_QST", (this.undo || (this.quiz.lastQuestion===null && !this.blankReturn)));
       basicQuizUI.update("INP_RST_STA");
       if (this.quiz.questions[0].answers.length==0) {this.markHuh();}
 
@@ -371,6 +441,7 @@ BasicQuiz.prototype = {
   handleWrongAnswer:function(answer){
     basicQuizUI.update('INP_WNG_ANS',answer);
     basicQuizUI.update('TBL_APP_WNG',answer);
+    this.updateBlankAvailability();
   },
   handleTypoAnswer:function(answer){
     basicQuizUI.update('INP_TYP_ANS',answer);
@@ -378,7 +449,8 @@ BasicQuiz.prototype = {
   handleCorrectAnswer:function(answer){
     basicQuizUI.update('INP_COR_ANS',answer);
     basicQuizUI.update('INP_UPD_NUM',this.quiz.questions[0].answers.length - this.quiz.questions[0].unanswered.length);
-    basicQuizUI.update('TBL_SHW_ROW',[answer,0])
+    basicQuizUI.update('TBL_SHW_ROW',[answer,0]);
+    this.updateBlankAvailability();
   },
   initQuestion:function(){
     basicQuizUI.childUI.QStatus.show();
@@ -404,6 +476,8 @@ BasicQuiz.prototype = {
     }
   },
   setQuiz: function(data){
+    this.blankReturn = null;
+    this.blankLoading = false;
     typeof data.quizid!=="undefined"? this.quizid = Number(data.quizid) : this.quizid = -1;
     this.isCardbox = (this.quizid===-1);
     this.quizname = data.quizname || "Cardbox";
