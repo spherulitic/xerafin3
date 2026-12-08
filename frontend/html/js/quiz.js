@@ -271,7 +271,9 @@ class Quiz {
       .then(response => { if (!response.ok) { throw new Error(`HTTP ${response.status}`); }
                          return response.json(); })
       .then(responseData => {
-        if (source && (self.questions[0] !== source || source.submitted)) {
+        if (source && (self.questions[0] !== source || source.submitted ||
+                       source.wrongGuess ||
+                       source.unanswered.length < source.answers.length)) {
           return null;
         }
         if (!responseData.questions || responseData.questions.length === 0) {

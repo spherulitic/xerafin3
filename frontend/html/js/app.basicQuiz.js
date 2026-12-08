@@ -194,9 +194,13 @@ BasicQuiz.prototype = {
       .then(question => {
         this.blankLoading = false;
         if (this.quiz !== quiz) { return; }   // switched quizzes meanwhile
-        // A null result means the original changed while the request was in
-        // flight; just repopulate whatever is current.
-        if (!question) { this.populateUI(); return; }
+        // A null result means the original changed or was answered while the
+        // request was in flight. Leave the current UI alone; just clear the
+        // loading message.
+        if (!question) {
+          basicQuizUI.update('STA_UPD_SRC', {'id':this.quizid,'eof':this.quiz.eof});
+          return;
+        }
         this.blankReturn = source;
         this.populateUI();
       })
