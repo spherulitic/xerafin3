@@ -94,6 +94,7 @@ function findPanel(panel){
 }
 
 function clearPanel(panel){
+  if (activeFloatingPanel===panel.toString()) {resetFloatingState();}
   var x=findPanel(panel);
   if (!x) {return;}
   var cols=getPanelLayout();
@@ -256,6 +257,108 @@ function removePanelInStorageQueue(panel){
   }
 }
 
+// Floating game panels (issue #836). The panel stays in its column in the DOM;
+// .panelFloating fixes it over the columns, so docking restores the saved
+// layout without moving anything. The state is transient for the session.
+var activeFloatingPanel = null;
+
+function floatCapableViewport(){
+  var width = window.innerWidth || $(window).width() || 0;
+  return (typeof isMobile!=='function' || !isMobile()) && width >= 992;
+}
+
+function setFloatButtonState(panelSuffix, floating){
+  var $btn = $('#float_button_pan_'+panelSuffix);
+  if (!$btn.length) {return;}
+  $btn.find('span')
+    .removeClass('glyphicon-resize-full glyphicon-resize-small')
+    .addClass(floating ? 'glyphicon-resize-small' : 'glyphicon-resize-full');
+  $btn.attr('title', floating ? 'Dock panel' : 'Expand to a floating panel')
+      .attr('aria-label', floating ? 'Dock panel' : 'Expand to a floating panel')
+      .attr('aria-pressed', floating ? 'true' : 'false');
+}
+
+function removeFloatBackdrop(){
+  $('#panelFloatBackdrop').remove();
+}
+
+function refreshFloatingRacks(){
+  if (typeof resizeGameRacks!=='function') {return;}
+  if (typeof requestAnimationFrame==='function'){
+    requestAnimationFrame(function(){resizeGameRacks();});
+  }
+  else {setTimeout(resizeGameRacks,0);}
+}
+
+function resetFloatingState(){
+  if (activeFloatingPanel===null) {removeFloatBackdrop();return;}
+  var suffix = activeFloatingPanel;
+  activeFloatingPanel = null;
+  $('#pan_'+suffix).removeClass('panelFloating');
+  $('#heading_text_pan_'+suffix).addClass('dragMe');
+  setFloatButtonState(suffix, false);
+  removeFloatBackdrop();
+}
+
+function floatPanel(panelSuffix){
+  if (!floatCapableViewport()) {return;}
+  if (activeFloatingPanel===panelSuffix) {return;}
+  var $panel = $('#pan_'+panelSuffix);
+  if (!$panel.length) {return;}
+  if (activeFloatingPanel!==null) {resetFloatingState();}
+  // Expanding a collapsed game should actually show it.
+  if (typeof getPanelMinimizeStatus==='function' &&
+      getPanelMinimizeStatus('pan_'+panelSuffix)) {
+    $('#minim_button_pan_'+panelSuffix).trigger('click');
+  }
+  $panel.addClass('panelFloating');
+  $('#heading_text_pan_'+panelSuffix).removeClass('dragMe');
+  activeFloatingPanel = panelSuffix;
+  setFloatButtonState(panelSuffix, true);
+  $('<div id="panelFloatBackdrop" class="overlay"></div>')
+    .appendTo('body')
+    .on('click', function(){dockPanel(panelSuffix);});
+  refreshFloatingRacks();
+}
+
+function dockPanel(panelSuffix){
+  if (activeFloatingPanel===null) {return;}
+  if (typeof panelSuffix!=='undefined' && activeFloatingPanel!==panelSuffix) {return;}
+  var suffix = activeFloatingPanel;
+  activeFloatingPanel = null;
+  $('#pan_'+suffix).removeClass('panelFloating');
+  $('#heading_text_pan_'+suffix).addClass('dragMe');
+  setFloatButtonState(suffix, false);
+  removeFloatBackdrop();
+  refreshFloatingRacks();
+}
+
+function togglePanelFloat(panelSuffix){
+  if (activeFloatingPanel===panelSuffix) {dockPanel(panelSuffix);}
+  else {floatPanel(panelSuffix);}
+}
+
+function setPanelFloatEnabled(panelSuffix, enabled){
+  var $btn = $('#float_button_pan_'+panelSuffix);
+  if (!$btn.length) {return;}
+  $btn.prop('disabled', !enabled).toggleClass('disabled', !enabled);
+  if (!enabled && activeFloatingPanel===panelSuffix) {dockPanel(panelSuffix);}
+}
+
+function handleFloatViewportChange(){
+  if (activeFloatingPanel!==null && !floatCapableViewport()) {
+    dockPanel(activeFloatingPanel);
+  }
+}
+
+if (typeof xerafin!=='undefined'){
+  xerafin.floatPanel = {
+    setEnabled: setPanelFloatEnabled,
+    isFloating: function(panelSuffix){return activeFloatingPanel===panelSuffix;},
+    handleViewportChange: handleFloatViewportChange
+  };
+}
+
 function generatePanel(ident, data, targ, refresher, closure){
   var panelSuffix, queueData, gameSlot = null;
   if (typeof data.variant==='undefined'){
@@ -328,6 +431,17 @@ function generatePanel(ident, data, targ, refresher, closure){
       {var minimcont='<span class="glyphicon glyphicon-chevron-up" style="vertical-align:middle"></span>';}
     $(minimizeButton).html(minimcont);
 
+    if (data.floatable===true) {
+      var floatButton = document.createElement('button');
+      floatButton.id = 'float_button_pan_'+panelSuffix;
+      floatButton.className += ' btn btn-'+buttonStyle+' panelFloatBtn';
+      floatButton.setAttribute('title','Expand to a floating panel');
+      floatButton.setAttribute('aria-label','Expand to a floating panel');
+      floatButton.setAttribute('aria-pressed','false');
+      $(floatButton).html('<span class="glyphicon glyphicon-resize-full" style="vertical-align:middle"></span>');
+      floatButton.onclick = function(){togglePanelFloat(panelSuffix);};
+    }
+
     var headingText = document.createElement('div');
     headingText.id = 'heading_text_pan_'+panelSuffix;
     headingText.className += ' panelHeader'+data.style+' dragMe noselect steelRowed';
@@ -335,6 +449,7 @@ function generatePanel(ident, data, targ, refresher, closure){
     $(headingText).html(data.title);
 
     btnGroup.appendChild(helpButton);
+    if (typeof floatButton!=='undefined') {btnGroup.appendChild(floatButton);}
     btnGroup.appendChild(minimizeButton);
     $(panelHeader).append(btnGroup, headingText);
     if ((data.closeButton)==true){
@@ -370,6 +485,7 @@ function generatePanel(ident, data, targ, refresher, closure){
       $("#help_button_pan_"+panelSuffix).tooltip({title: data.tooltip, placement : "bottom", html : true, container : "#pan_"+panelSuffix, trigger : "click"});
 
       $('#minim_button_pan_'+panelSuffix).click(function(){
+        if (activeFloatingPanel===panelSuffix) {dockPanel(panelSuffix);}
         togglePanel(panelSuffix);
         if (typeof data.minimizeObject!=='undefined'){
           $('#'+data.minimizeObject).slideToggle(400)
@@ -386,6 +502,7 @@ function generatePanel(ident, data, targ, refresher, closure){
     //and we need to learn more about Mutation Handlers in general .
     if (typeof queueData=='boolean') {
       if (gameSlot){
+        resetFloatingState();
         var cols = getPanelLayout();
         removeGamePanels(cols, ident);
         savePanelLayout(cols);

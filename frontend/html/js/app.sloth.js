@@ -214,7 +214,7 @@ function SlothTools(data={}){
 Sloth.prototype = {
   constructor: Sloth,
   initUI: function(){
-    slothUI = new XeraPanelUI({'id':"slothUI", 'title':"Subword Sloth", 'targetPanel':"1", 'variant':"b",'disableWatch':false, 'tooltip':'<p style="text-align:left">Click on the alphagram or one of the buttons available to select a different alphagram. All alphagrams between 4 and 15 letters are valid.</p><p style="text-align:left">Abort: Quit sloth without providing answers or altering cardbox.  Questions answered will not be affected.</p><p style="text-align:left">End Game: Ends sloth, adjusts cardbox accordingly and adds to questions answered where at least a partial answer was provided.</p>'});
+    slothUI = new XeraPanelUI({'id':"slothUI", 'title':"Subword Sloth", 'targetPanel':"1", 'variant':"b",'disableWatch':false, 'floatable':true, 'tooltip':'<p style="text-align:left">Click on the alphagram or one of the buttons available to select a different alphagram. All alphagrams between 4 and 15 letters are valid.</p><p style="text-align:left">Abort: Quit sloth without providing answers or altering cardbox.  Questions answered will not be affected.</p><p style="text-align:left">End Game: Ends sloth, adjusts cardbox accordingly and adds to questions answered where at least a partial answer was provided.</p>'});
     //put call to initiate checking loop here
     this.checkIsPanel();
     //-----------
