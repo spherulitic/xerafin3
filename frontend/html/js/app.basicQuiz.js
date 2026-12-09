@@ -13,7 +13,7 @@ BasicQuiz.prototype = {
   initUI:function(){
     let watchFilter=true;
     //let watchFilter = !(userid == "10106924779084089");
-    basicQuizUI = new XeraPanelUI({'id':"basicQuizUI", 'title':"Basic Quiz", 'targetPanel':"1", 'variant':"a",'disableWatch':watchFilter});
+    basicQuizUI = new XeraPanelUI({'id':"basicQuizUI", 'title':"Basic Quiz", 'targetPanel':"1", 'variant':"a",'disableWatch':watchFilter, 'floatable':true});
     basicQuizAH = new XeraActionHandler({
       'name':'Basic Quiz',
       'bgColor': 'Blue',

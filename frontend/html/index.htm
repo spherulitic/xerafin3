@@ -11,7 +11,7 @@
   <script src="https://ajax.googleapis.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js"></script>
   <script async src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui-touch-punch/0.2.3/jquery.ui.touch-punch.min.js"></script>
   <script src="https://ko-fi.com/widgets/widget_2.js"></script>
-  <script src="js/core.xScripts.js?v=20261119"></script>
+  <script src="js/core.xScripts.js?v=20261209"></script>
   <!-- Bootstrap code -->
   <link rel="stylesheet" href="vendor/bootstrap/css/bootstrap.css">
   <link rel="stylesheet" href="vendor/bootstrap/css/bootstrap-theme.min.css">
@@ -23,8 +23,8 @@
   <link href="styles/paginStyles.css?v=1" rel="stylesheet" type="text/css" />
   <link href="styles/prefs.css?v=1" rel="stylesheet" type="text/css" />
   <link href="styles/overview.css?v=1" rel="stylesheet" type="text/css" />
-  <script src="js/proto.js?v=20261119"></script>
-  <script src="js/util.general.js?v=20261119"></script>
+  <script src="js/proto.js?v=20261209"></script>
+  <script src="js/util.general.js?v=20261209"></script>
 <script>
 // Run this BEFORE initKeycloak
 function clearOIDCState() {
@@ -253,21 +253,28 @@ async function getUnloggedStats() {
       });
     }
 <!------------------------------------------------------------------------------------------------------------->
-<!-- Temporary until chat window is rewritten >
+    function rackIsVisible(panelSuffix){
+      return (typeof getPanelMinimizeStatus!=='function') ||
+             !getPanelMinimizeStatus('pan_'+panelSuffix);
+    }
+    function resizeGameRacks(){
+      // A hidden rack cannot measure itself; QRack.resizeFunction retries every
+      // 100 ms while its container is small, so skip minimized panels.
+      if (typeof basicQuizUI!=='undefined' && basicQuizUI.childUI && basicQuizUI.childUI['QRack'] &&
+          rackIsVisible('1_a')){
+        basicQuizUI.childUI['QRack'].resizeFunction();
+      }
+      if (typeof slothUI!=='undefined' && slothUI.childUI && slothUI.childUI['SRack'] &&
+          rackIsVisible('1_b')){
+        slothUI.childUI['SRack'].resizeFunction();
+      }
+    }
     function onResize(){
-      if ($('#userDisplayArea').length > 0){
-        if ( $( "#userDisplayArea" ).has('img')){displayUserArray(usersArray);}
-      };
-      if (!isMobile()){
-        if (typeof basicQuizUI!=='undefined'){
-          basicQuizUI.childUI['QRack'].resizeFunction();
-        }
-        if (typeof slothUI!=='undefined'){
-          slothUI.childUI['SRack'].resizeFunction();
-        }
+      if (!isMobile()) {resizeGameRacks();}
+      if (typeof xerafin!=='undefined' && xerafin.floatPanel && xerafin.floatPanel.handleViewportChange){
+        xerafin.floatPanel.handleViewportChange();
       }
       switch_areas();
-      //if (typeof overlaid!=='undefined'){overlaid.content.getDimensions();overlaid.draw();}
     }
 <!------------------------------------------------------------------------------------------------------------->
     /**Independent Global Variables**/

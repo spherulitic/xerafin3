@@ -12,6 +12,7 @@ XeraPanelUI.prototype = {
 				"tooltip": "<p>Something helpful will go here.</p>"
 			};
 			if (typeof this.variant!=='undefined'){panelData.variant = this.variant;}
+			if (this.floatable) {panelData.floatable = true;}
 			generatePanel(this.targetPanel, panelData, this.targetColumn);
 		}
 		this.content = document.createElement('div');
@@ -55,6 +56,7 @@ XeraPanelUI.prototype = {
 function XeraPanelUI(data){
 	if (typeof data.id!=='undefined') {
 		this.id=data.id;
+		this.floatable = (data.floatable===true);
 		typeof data.disableWatch!=='undefined' ? this.disableWatch = data.disableWatch : this.disableWatch = false;
 		if (typeof data.targetPanel!=='undefined') {
 
