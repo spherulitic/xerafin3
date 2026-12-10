@@ -312,7 +312,7 @@ Wordwall.prototype = {
   ctx.textBaseline = "bottom";
   // With a wide floating canvas the title must still fit vertically, so cap it
   // by height. On a square canvas (docked or tall) this is a no-op.
-  var fontSize = Math.ceil(Math.min(this.INVW/12, this.INVH/8));
+  var fontSize = Math.ceil(Math.min(this.INVW/12, this.INVH/12));
         ctx.font = fontSize + 'pt Alegreya SC';
         ctx.fillStyle = g;
         ctx.fillText("Wall of Words", this.INVW/2, this.INVH*.15);
@@ -486,7 +486,7 @@ function Wordwall() {
            rightMenuWidth: 0,
            fontSize: 0,
      init: function () {
-       self.menu.rightMenuRight = self.INVW * (4/6);
+       self.menu.rightMenuRight = self.INVW/2;
        self.menu.menuTop = self.INVH/5;
        self.menu.menuItemHeight = self.INVH/12;
        self.menu.fontSize = Math.ceil(self.INVH/23);
@@ -502,6 +502,9 @@ function Wordwall() {
         this.timer += elapsed;
 
         this.rightMenuWidth = ctx.measureText(this.displayTypes.reduce((a,b) => a.length > b.length ? a : b, '')).width;
+        // Center the menu block under the title; on a wide floating canvas the
+        // old 2/3-width anchor looked pushed off to the right.
+        this.rightMenuRight = self.INVW/2 + this.rightMenuWidth/2;
     for(var x=0;x<this.displayTypes.length;x++) {
       if (x==this.selectedType) ctx.fillStyle = "chocolate";
       else ctx.fillStyle = "grey";

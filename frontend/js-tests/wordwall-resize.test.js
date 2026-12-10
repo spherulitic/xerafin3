@@ -45,10 +45,13 @@ load(fs.readFileSync(path.join(JS, 'wordwall.js'), 'utf8') +
      '\nwindow.Wordwall = Wordwall;', 'wordwall.js');
 
 // The resize path only paints the background; a no-op context is enough.
+// measureText returns a fixed width so menu layout can be checked.
 w.HTMLCanvasElement.prototype.getContext = function () {
   return {
     clearRect: function () {},
     fillRect: function () {},
+    fillText: function () {},
+    measureText: function () { return { width: 80 }; },
     createPattern: function () { return {}; }
   };
 };
@@ -145,6 +148,19 @@ test('grid columns grow with the square and cap at 8', function () {
   var docked = ww.gridDimensions(false);
   assert.strictEqual(docked.width, 3);
   assert.strictEqual(docked.height, 8);
+});
+
+test('menu options are centred on the canvas', function () {
+  var ww = new w.Wordwall();
+  setFloating(true);
+  ww.resize();
+
+  ww.menu.init();
+  assert.strictEqual(ww.menu.rightMenuRight, ww.INVW / 2);
+
+  ww.menu.display(0);
+  assert.strictEqual(ww.menu.rightMenuWidth, 80);
+  assert.strictEqual(ww.menu.rightMenuRight, ww.INVW / 2 + 40);
 });
 
 test('an active game is never resized', function () {
