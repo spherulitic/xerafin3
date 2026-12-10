@@ -148,3 +148,55 @@ test('XeraPanelUI passes floatable through to the panel', function () {
 
   assert.ok(button('1_a'));
 });
+
+test('disabling with keepFloating leaves the panel floating', function () {
+  makePanel('a', true);
+  w.togglePanelFloat('1_a');
+
+  w.setPanelFloatEnabled('1_a', false, true);
+
+  assert.strictEqual(button('1_a').disabled, true);
+  assert.strictEqual(panel('1_a').classList.contains('panelFloating'), true);
+  assert.strictEqual(w.xerafin.floatPanel.isFloating('1_a'), true);
+});
+
+test('a locked floating panel refuses to dock', function () {
+  makePanel('a', true);
+  w.togglePanelFloat('1_a');
+
+  w.xerafin.floatPanel.setLocked('1_a', true);
+  assert.strictEqual(w.xerafin.floatPanel.isLocked('1_a'), true);
+
+  w.dockPanel('1_a');
+  assert.strictEqual(panel('1_a').classList.contains('panelFloating'), true);
+
+  w.document.getElementById('panelFloatBackdrop').click();
+  assert.strictEqual(panel('1_a').classList.contains('panelFloating'), true);
+
+  w.innerWidth = 800;
+  w.handleFloatViewportChange();
+  assert.strictEqual(panel('1_a').classList.contains('panelFloating'), true);
+});
+
+test('unlocking lets the panel dock again', function () {
+  makePanel('a', true);
+  w.togglePanelFloat('1_a');
+  w.xerafin.floatPanel.setLocked('1_a', true);
+
+  w.xerafin.floatPanel.setLocked('1_a', false);
+  w.dockPanel('1_a');
+
+  assert.strictEqual(panel('1_a').classList.contains('panelFloating'), false);
+  assert.strictEqual(w.xerafin.floatPanel.isLocked('1_a'), false);
+});
+
+test('resetting a floating panel clears its lock', function () {
+  makePanel('a', true);
+  w.togglePanelFloat('1_a');
+  w.xerafin.floatPanel.setLocked('1_a', true);
+
+  w.clearPanel('1_a');
+
+  assert.strictEqual(w.xerafin.floatPanel.isLocked('1_a'), false);
+  assert.strictEqual(w.document.getElementById('panelFloatBackdrop'), null);
+});
