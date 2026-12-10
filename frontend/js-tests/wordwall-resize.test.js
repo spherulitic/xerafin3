@@ -39,6 +39,7 @@ function load(code, label) {
 
 load(fs.readFileSync(JQUERY, 'utf8'), 'jQuery');
 load('window.$ = window.jQuery = jQuery;', 'jQuery alias');
+load(fs.readFileSync(path.join(JS, 'core.xerafin.js'), 'utf8'), 'core.xerafin.js');
 load(fs.readFileSync(path.join(JS, 'frag.answerArea.js'), 'utf8') +
      '\nwindow.AnswerArea = AnswerArea;', 'frag.answerArea.js');
 load(fs.readFileSync(path.join(JS, 'wordwall.js'), 'utf8') +
