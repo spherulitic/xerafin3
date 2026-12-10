@@ -166,7 +166,7 @@ test('menu options are centred on the canvas', function () {
   assert.strictEqual(ww.menu.rightMenuRight, ww.INVW / 2 + 40);
 });
 
-test('game over stats are centred on the canvas', function () {
+test('game over stats line up with the Game Over heading', function () {
   var ww = new w.Wordwall();
   setFloating(true);
   ww.resize();
@@ -179,7 +179,8 @@ test('game over stats are centred on the canvas', function () {
 
   var line = fillTextCalls.filter(function (c) { return c.text === 'Correct: 5'; })[0];
   assert.ok(line, 'expected the Correct stat to be drawn');
-  assert.strictEqual(line.x, ww.INVW / 2);
+  // The stub reports every string as 80px wide, so "Game Over" starts at INVW/2 - 40.
+  assert.strictEqual(line.x, ww.INVW / 2 - 40);
 });
 
 test('an active game is never resized', function () {

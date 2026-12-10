@@ -787,12 +787,16 @@ function Wordwall() {
   var ctx = document.getElementById("wordwallCanvas").getContext('2d');
   ctx.fillStyle = "honeydew";
   ctx.fillRect(0, 0, this.INVW, this.INVH);
-  ctx.textAlign = "center";
+  // Left-align the stats with the left edge of the centred "Game Over" heading.
+  var titleFontSize = Math.ceil(self.INVH/12);
+  ctx.font = titleFontSize + 'pt Alegreya SC';
+  var titleWidth = ctx.measureText("Game Over").width;
+  ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillStyle = "chocolate";
   var fontSize = Math.ceil(self.INVH/23);
   ctx.font = fontSize + 'pt Alegreya SC';
-  var textX = self.INVW/2;
+  var textX = self.INVW/2 - (titleWidth/2);
   var textY = self.grid.gridYOffset;
   var unanswered = self.score.total - self.score.correct - self.score.incorrect;
   if (self.score.correct + self.score.incorrect > 0)
