@@ -584,7 +584,11 @@ function Wordwall() {
          self.timer.timeLeft = 0;
          self.timer.totalTime = 0;
        }
-      self.q.loadQuestions(self.QUIZ_SIZE);
+      // A scramble shorter than the board should start with only its target
+      // number of words; otherwise the first screen shows extra questions.
+      var loadSize = self.QUIZ_SIZE;
+      if (self.isScramble && self.scramble_size < loadSize) {loadSize = self.scramble_size;}
+      self.q.loadQuestions(loadSize);
       self.grid.getWords();
       }
         };
