@@ -797,7 +797,7 @@ function Wordwall() {
   var fontSize = Math.ceil(self.INVH/23);
   ctx.font = fontSize + 'pt Alegreya SC';
   var textX = self.INVW/2 - (titleWidth/2);
-  var textY = self.grid.gridYOffset;
+  var textY = self.grid.gridYOffset + Math.ceil(fontSize/2);
   var unanswered = self.score.total - self.score.correct - self.score.incorrect;
   if (self.score.correct + self.score.incorrect > 0)
           var accuracy = (self.score.correct*100) / (self.score.correct + self.score.incorrect);
