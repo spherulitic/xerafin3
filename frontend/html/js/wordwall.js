@@ -174,10 +174,11 @@ Wordwall.prototype = {
                           if (self.gameState == "active") {
                           self.discardConfirmDialog.enabled = true;} });
   },
-  // Square canvas size. Docked panels keep the historic 3x8 / 360px layout; a
-  // floating panel uses the largest square that fits its 80vw x 80vh box.
-  // Resizing is only allowed between games: grid and menu geometry are derived
-  // from INVW/INVH, so an active board must not move.
+  // Canvas size. Docked panels keep the historic square 3x8 / 360px layout. A
+  // floating panel fills the 80vw x 80vh box: it is wider than it is tall, so
+  // the square cap is dropped there and the grid spreads across the extra
+  // columns. Resizing is only allowed between games: grid and menu geometry
+  // are derived from INVW/INVH, so an active board must not move.
   resize: function() {
     if (this.gameState === 'active') {return;}
     var content = document.getElementById(this.targetDiv);
@@ -186,16 +187,16 @@ Wordwall.prototype = {
                     xerafin.floatPanel.isFloating(this.panelSuffix));
     var width = content.clientWidth - this.canvasIndent;
     if (width <= 0) {width = floating ? this.INVW : this.maxWidth;}
-    var size = width;
     if (floating) {
       var height = this.floatingCanvasHeight(content);
-      if (height > 0) {size = Math.min(width, height);}
+      this.INVW = Math.floor(width);
+      this.INVH = Math.floor(height > 0 ? height : this.INVH);
     } else {
-      size = Math.min(this.maxWidth, width);
+      var size = Math.floor(Math.min(this.maxWidth, width));
+      this.INVW = this.INVH = size;
     }
-    size = Math.floor(size);
-    if (!(size > 0)) {size = this.maxWidth;}
-    this.INVW = this.INVH = size;
+    if (!(this.INVW > 0)) {this.INVW = this.maxWidth;}
+    if (!(this.INVH > 0)) {this.INVH = this.maxWidth;}
     this.applyGridDimensions(floating);
     this.setCanvasDimensions();
     this.grid.layout();
@@ -309,7 +310,9 @@ Wordwall.prototype = {
     case "menu":
         ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
-  var fontSize = Math.ceil(this.INVW/12);
+  // With a wide floating canvas the title must still fit vertically, so cap it
+  // by height. On a square canvas (docked or tall) this is a no-op.
+  var fontSize = Math.ceil(Math.min(this.INVW/12, this.INVH/8));
         ctx.font = fontSize + 'pt Alegreya SC';
         ctx.fillStyle = g;
         ctx.fillText("Wall of Words", this.INVW/2, this.INVH*.15);

@@ -108,21 +108,24 @@ test('docked games keep the 3x8 grid and the 360px cap', function () {
   assert.strictEqual(ww.QUIZ_SIZE, 24);
 });
 
-test('floating games use the largest square that fits the panel', function () {
+test('floating games fill the panel width and height', function () {
   var ww = new w.Wordwall();
   setFloating(true);
 
   ww.resize();
 
   // 900 - 20 = 880 wide; 700 - 40 header - 200 answer area - 8 = 452 high.
-  assert.strictEqual(ww.INVW, 452);
+  // The canvas is deliberately not square: it uses the panel's full width.
+  assert.strictEqual(ww.INVW, 880);
   assert.strictEqual(ww.INVH, 452);
-  assert.strictEqual(el('wordwallCanvas').width, 452);
-  assert.strictEqual(el('bgCanvas').width, 452);
-  // 452 * 0.95 / 80 = 5 columns.
-  assert.strictEqual(ww.grid.width, 5);
+  assert.strictEqual(el('wordwallCanvas').width, 880);
+  assert.strictEqual(el('wordwallCanvas').height, 452);
+  assert.strictEqual(el('bgCanvas').width, 880);
+  assert.strictEqual(el('bgCanvas').height, 452);
+  // 880 * 0.95 / 80 = 10 columns, capped at 8.
+  assert.strictEqual(ww.grid.width, 8);
   assert.strictEqual(ww.grid.height, 8);
-  assert.strictEqual(ww.QUIZ_SIZE, 40);
+  assert.strictEqual(ww.QUIZ_SIZE, 64);
 });
 
 test('grid columns grow with the square and cap at 8', function () {
@@ -165,8 +168,8 @@ test('resize recalculates grid box sizes from the column count', function () {
 
   ww.grid.layout();
 
-  assert.strictEqual(ww.grid.width, 5);
-  assert.ok(Math.abs(ww.grid.boxWidth - (452 - 2 * (452 / 40)) / 5) < 0.001);
+  assert.strictEqual(ww.grid.width, 8);
+  assert.ok(Math.abs(ww.grid.boxWidth - (880 - 2 * (880 / 40)) / 8) < 0.001);
 });
 
 test('endgame unlocks the panel and resizes the board', function () {
@@ -185,8 +188,9 @@ test('endgame unlocks the panel and resizes the board', function () {
 
   assert.strictEqual(ww.gameState, 'inactive');
   assert.deepStrictEqual(calls, [['enabled', '1_g', true, true], ['locked', '1_g', false]]);
-  assert.strictEqual(ww.INVW, 452);
-  assert.strictEqual(ww.QUIZ_SIZE, 40);
+  assert.strictEqual(ww.INVW, 880);
+  assert.strictEqual(ww.INVH, 452);
+  assert.strictEqual(ww.QUIZ_SIZE, 64);
 });
 
 test('the float button is enabled at the menu and locked during play', function () {
