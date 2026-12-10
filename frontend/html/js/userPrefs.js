@@ -359,11 +359,9 @@ function createWordwallPrefs(config) {
     timerLabel.style.margin = '0';
     timerLabel.appendChild(document.createTextNode('Timer '));
     var minutesInput = document.createElement('input');
-    minutesInput.type = 'number';
+    minutesInput.type = 'text';
+    minutesInput.inputMode = 'decimal';
     minutesInput.className = 'prefInput wwSlotMinutes';
-    minutesInput.min = '0.1';
-    minutesInput.max = '120';
-    minutesInput.step = 'any';
     minutesInput.placeholder = 'Untimed';
     minutesInput.style.width = '7em';
     minutesInput.value = slot.minutes === null ? '' : slot.minutes;
@@ -420,12 +418,10 @@ function createWordwallPrefs(config) {
   sizeLabel.style.margin = '0';
   sizeLabel.appendChild(document.createTextNode('Words '));
   var sizeInput = document.createElement('input');
-  sizeInput.type = 'number';
+  sizeInput.type = 'text';
+  sizeInput.inputMode = 'numeric';
   sizeInput.id = 'wwScrambleSize';
   sizeInput.className = 'prefInput';
-  sizeInput.min = '1';
-  sizeInput.max = '1000';
-  sizeInput.step = '1';
   sizeInput.style.width = '7em';
   sizeInput.value = cfg.scramble.size;
   sizeLabel.appendChild(sizeInput);
@@ -434,12 +430,10 @@ function createWordwallPrefs(config) {
   bonusLabel.style.margin = '0';
   bonusLabel.appendChild(document.createTextNode('Seconds per correct alphagram '));
   var bonusInput = document.createElement('input');
-  bonusInput.type = 'number';
+  bonusInput.type = 'text';
+  bonusInput.inputMode = 'decimal';
   bonusInput.id = 'wwScrambleBonus';
   bonusInput.className = 'prefInput';
-  bonusInput.min = '0.1';
-  bonusInput.max = '120';
-  bonusInput.step = 'any';
   bonusInput.style.width = '7em';
   bonusInput.value = cfg.scramble.bonusSeconds;
   bonusLabel.appendChild(bonusInput);
@@ -479,26 +473,53 @@ function createWordwallPrefs(config) {
   }
 }
 
+// Text fields are used instead of number inputs so there are no spinner
+// arrows, but the values must still parse as numbers before they are saved.
+function readWordwallNumberInput(input, allowBlank) {
+  var raw = input.value.trim();
+  input.style.borderColor = '';
+  if (raw === '') {return {ok: allowBlank, value: null};}
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(raw)) {return {ok: false, value: null};}
+  var value = Number(raw);
+  if (!isFinite(value)) {return {ok: false, value: null};}
+  return {ok: true, value: value};
+}
+
 function readWordwallPrefsUI() {
   var cfg = getWordwallConfig();
   var rows = document.querySelectorAll('#prefWordwallSlots .prefWordwallSlot');
+  var invalidInput = null;
+  function markInvalid(input) {
+    input.style.borderColor = 'red';
+    if (!invalidInput) {invalidInput = input;}
+  }
   for (var i = 0; i < rows.length && i < cfg.slots.length; i++) {
     var minutesInput = rows[i].querySelector('.wwSlotMinutes');
-    var minutes = null;
-    if (minutesInput.value.trim() !== '') {minutes = Number(minutesInput.value);}
+    var minutes = readWordwallNumberInput(minutesInput, true);
+    if (!minutes.ok) {markInvalid(minutesInput);}
     cfg.slots[i] = {
       enabled: rows[i].querySelector('.wwSlotEnabled').checked,
-      minutes: minutes,
+      minutes: minutes.ok ? minutes.value : cfg.slots[i].minutes,
       autoRefill: rows[i].querySelector('.wwSlotRefill').checked
     };
   }
   var scrambleEnabled = document.getElementById('wwScrambleEnabled');
   if (scrambleEnabled) {
+    var sizeInput = document.getElementById('wwScrambleSize');
+    var bonusInput = document.getElementById('wwScrambleBonus');
+    var size = readWordwallNumberInput(sizeInput, false);
+    var bonus = readWordwallNumberInput(bonusInput, false);
+    if (!size.ok) {markInvalid(sizeInput);}
+    if (!bonus.ok) {markInvalid(bonusInput);}
     cfg.scramble = {
       enabled: scrambleEnabled.checked,
-      size: Number(document.getElementById('wwScrambleSize').value),
-      bonusSeconds: Number(document.getElementById('wwScrambleBonus').value)
+      size: size.ok ? size.value : cfg.scramble.size,
+      bonusSeconds: bonus.ok ? bonus.value : cfg.scramble.bonusSeconds
     };
+  }
+  if (invalidInput) {
+    invalidInput.focus();
+    return null;
   }
   return cfg;
 }
@@ -528,7 +549,14 @@ function applyWordwallPrefs() {
 }
 
 function saveWordwallPrefsUI() {
-  var normalized = saveWordwallConfig(readWordwallPrefsUI());
+  var cfg = readWordwallPrefsUI();
+  if (!cfg) {
+    if (typeof gFloatingAlert === 'function') {
+      gFloatingAlert('wordwallPrefsAlert', 3000, 'Wall of Words', 'Please enter a valid number.', 500);
+    }
+    return;
+  }
+  var normalized = saveWordwallConfig(cfg);
   syncWordwallPrefsUI(normalized);
   applyWordwallPrefs();
 }
