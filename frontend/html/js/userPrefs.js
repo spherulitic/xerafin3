@@ -479,7 +479,8 @@ function readWordwallNumberInput(input, allowBlank) {
   var raw = input.value.trim();
   input.style.borderColor = '';
   if (raw === '') {return {ok: allowBlank, value: null};}
-  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(raw)) {return {ok: false, value: null};}
+  // Positive decimal only: negative signs and other junk are rejected.
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(raw)) {return {ok: false, value: null};}
   var value = Number(raw);
   if (!isFinite(value)) {return {ok: false, value: null};}
   return {ok: true, value: value};
