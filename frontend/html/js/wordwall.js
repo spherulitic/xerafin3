@@ -18,9 +18,13 @@ quizinfo = {
        variant: "g",
        closeButton: false,
        refreshButton: false,
+       floatable: true,
        tooltip: "REFILL refills the grid. DISCARD marks unanswered questions wrong and refills the grid."
     };
     generatePanel(1,panel_data,"leftArea");
+    if (typeof wordwall !== 'undefined' && wordwall.updateFloatButton) {
+      wordwall.updateFloatButton();
+    }
   }
 
   // create wordwall object
@@ -170,8 +174,108 @@ Wordwall.prototype = {
                           if (self.gameState == "active") {
                           self.discardConfirmDialog.enabled = true;} });
   },
-  setDimensions: function() { // get dimensions for canvas from screen
-    this.INVH=this.INVW=Math.min(this.maxWidth,document.getElementById(this.targetDiv).offsetWidth-this.canvasIndent);
+  // Square canvas size. Docked panels keep the historic 3x8 / 360px layout; a
+  // floating panel uses the largest square that fits its 80vw x 80vh box.
+  // Resizing is only allowed between games: grid and menu geometry are derived
+  // from INVW/INVH, so an active board must not move.
+  resize: function() {
+    if (this.gameState === 'active') {return;}
+    var content = document.getElementById(this.targetDiv);
+    if (!content) {return;}
+    var floating = (typeof xerafin!=='undefined' && xerafin.floatPanel &&
+                    xerafin.floatPanel.isFloating(this.panelSuffix));
+    var width = content.clientWidth - this.canvasIndent;
+    if (width <= 0) {width = floating ? this.INVW : this.maxWidth;}
+    var size = width;
+    if (floating) {
+      var height = this.floatingCanvasHeight(content);
+      if (height > 0) {size = Math.min(width, height);}
+    } else {
+      size = Math.min(this.maxWidth, width);
+    }
+    size = Math.floor(size);
+    if (!(size > 0)) {size = this.maxWidth;}
+    this.INVW = this.INVH = size;
+    this.applyGridDimensions(floating);
+    this.setCanvasDimensions();
+    this.grid.layout();
+    this.menu.init();
+    this.score.yPos = this.INVH*.95;
+    this.drawBackground();
+  },
+  // Canvas height available inside a floating panel. Measured from the panel
+  // itself rather than the content div because expanding a minimized panel
+  // animates the content height.
+  floatingCanvasHeight: function(content) {
+    var panel = document.getElementById('pan_'+this.panelSuffix);
+    var header = document.getElementById('header_pan_'+this.panelSuffix);
+    if (!panel || !header) {return 0;}
+    var wrapper = document.getElementById('wordwallWrapper');
+    var canvasWrapper = document.getElementById('wordwallCanvasWrapper');
+    // Remember the answer-area height so a minimized (hidden) panel can still
+    // be sized correctly; a hidden wrapper reports zero for everything.
+    if (wrapper && canvasWrapper && wrapper.offsetHeight > 0) {
+      this.answerAreaHeight = wrapper.offsetHeight - canvasWrapper.offsetHeight;
+    }
+    var answerAreaHeight = this.answerAreaHeight || 0;
+    var panelStyle = window.getComputedStyle(panel);
+    var contentStyle = window.getComputedStyle(content);
+    var chrome = parseFloat(panelStyle.paddingTop) + parseFloat(panelStyle.paddingBottom) +
+                 parseFloat(contentStyle.marginTop) + parseFloat(contentStyle.borderTopWidth) +
+                 parseFloat(contentStyle.paddingTop) + parseFloat(contentStyle.paddingBottom);
+    if (isNaN(chrome)) {chrome = 0;}
+    return panel.clientHeight - chrome - header.offsetHeight - answerAreaHeight - 8;
+  },
+  // Docked games keep the 3x8 grid. Floating games get more columns as the
+  // square canvas grows, while staying at 8 rows so the existing vertical
+  // layout (grid offset, score position) still works.
+  gridDimensions: function(floating) {
+    var rows = 8;
+    var cols = 3;
+    if (floating) {
+      cols = Math.floor((this.INVW * 0.95) / 80);
+      cols = Math.max(3, Math.min(8, cols));
+    }
+    return { width: cols, height: rows };
+  },
+  applyGridDimensions: function(floating) {
+    var dims = this.gridDimensions(floating);
+    this.grid.width = dims.width;
+    this.grid.height = dims.height;
+    this.QUIZ_SIZE = dims.width * dims.height;
+  },
+  // Enabled at the menu and game over, disabled (and dock-locked) in play.
+  updateFloatButton: function() {
+    if (typeof xerafin==='undefined' || !xerafin.floatPanel) {return;}
+    var active = (this.gameState === 'active');
+    xerafin.floatPanel.setEnabled(this.panelSuffix, !active, true);
+    if (typeof xerafin.floatPanel.setLocked === 'function') {
+      xerafin.floatPanel.setLocked(this.panelSuffix, active);
+    }
+  },
+  drawBackground: function() {
+    var canvas = document.getElementById('bgCanvas');
+    if (!canvas) {return;}
+    var ctx = canvas.getContext('2d');
+    if (!ctx) {return;}
+    var self = this;
+    ctx.clearRect(0, 0, this.INVW, this.INVH);
+    if (Number(localStorage.gWordwallTheme) === 0) {
+      if (typeof(this.background) == 'undefined') {
+        this.background = new Image();
+        this.background.src = "images/brickwall.jpg";
+        this.background.onload = function() { self.drawBackground(); };
+      }
+      if (this.background.complete && this.background.naturalWidth > 0) {
+        // Tile rather than upscale the 360px texture so a large canvas stays sharp.
+        var pattern = ctx.createPattern(this.background, 'repeat');
+        ctx.fillStyle = pattern || 'black';
+        ctx.fillRect(0, 0, this.INVW, this.INVH);
+      }
+    } else {
+      ctx.fillStyle = "honeydew";
+      ctx.fillRect(0, 0, this.INVW, this.INVH);
+    }
   },
   setCanvasDimensions: function() {
 
@@ -259,15 +363,14 @@ Wordwall.prototype = {
 
   endgame: function() {
      this.gameState = "inactive";
-     var bgctx = document.getElementById("bgCanvas").getContext('2d');
-     if (Number(localStorage.gWordwallTheme) == 0) {
-        bgctx.drawImage(self.background, 0, 0);
-     } else if (Number(localStorage.gWordwallTheme == 1)) {
-     bgctx.fillStyle = "honeydew";
-     bgctx.fillRect(0, 0, this.INVW, this.INVH);
+     this.updateFloatButton();
+     // Catch up if the window was resized while the game was locked in play.
+     if (typeof xerafin!=='undefined' && xerafin.floatPanel && xerafin.floatPanel.handleViewportChange) {
+       xerafin.floatPanel.handleViewportChange();
      }
      $('#invCurDiv').html("");
      this.gameover.init();
+     this.resize();
   },
 
   main: function(quizinfo) {
@@ -284,26 +387,13 @@ Wordwall.prototype = {
 
    document.getElementById("wordwallCanvas").focus();
    document.getElementById("leftButton").disabled = false;
-   this.setDimensions();
-   this.setCanvasDimensions();
    this.score.init();
-   this.menu.init();
+   this.resize();
+   this.updateFloatButton();
 
   self = this;
   $('#bgCanvas').css('z-index', '1');
   $('#wordwallCanvas').css('z-index', '2');
-  var ctx = document.getElementById("bgCanvas").getContext("2d");
-  if (Number(localStorage.gWordwallTheme) == 0) {
-    if (typeof(this.background) == 'undefined') {
-       this.background = new Image();
-       this.background.src = "images/brickwall.jpg";
-       this.background.onload = function() {
-       ctx.drawImage(self.background, 0, 0); };
-     } else ctx.drawImage(this.background, 0, 0);
-  } else if (Number(localStorage.gWordwallTheme == 1)) {
-    ctx.fillStyle = "honeydew";
-    ctx.fillRect(0, 0, this.INVW, this.INVH);
-  }
 //   requestAnimationFrame(function(now) { self.animationLoop(now, now);});
    },
 
@@ -320,7 +410,7 @@ Wordwall.prototype = {
         question.unanswered = [ ];
         $('#answerBox').val("");
         document.getElementById('answerBox').focus(); }
-     } else {if (this.timer.eventOver(e) == "Pause" && this.grid.questions.length == this.QUIZ_SIZE) {
+     } else {if (this.timer.eventOver(e) == "Pause" && this.grid.questions.length > 0) {
                  this.paused = !this.paused;
      document.getElementById('answerBox').focus(); }
             else  this.quitButton.click(e);  // the button checks itself to see if it was actually clicked
@@ -356,7 +446,9 @@ function Wordwall() {
 
   this.maxWidth = 360;
   this.targetDiv = 'content_pan_1_g';
+  this.panelSuffix = '1_g';
   this.canvasIndent = 20;
+  this.answerAreaHeight = 0;
 
   this.answerArea = new AnswerArea(self);
   this.timed = false;
@@ -426,6 +518,7 @@ function Wordwall() {
        var quizid = self.quizid;
        var type = this.displayTypes[this.selectedType];
        self.gameState = "active";
+       self.updateFloatButton();
        self.grid.init();
        document.getElementById("answerBox").focus();
 
@@ -485,11 +578,14 @@ function Wordwall() {
     questions: [],
     delay: [],
     autoRefill: false,
-    init: function() {
+    layout: function() {
       this.gridXOffset = self.INVW/40;
       this.gridYOffset = self.INVH/5;
       this.boxHeight = self.INVH/12;
-      this.boxWidth = (self.INVW-(2*this.gridXOffset))/3;
+      this.boxWidth = (self.INVW-(2*this.gridXOffset))/this.width;
+    },
+    init: function() {
+      this.layout();
       // draw the grid once on init instead of every frame
       var ctx = document.getElementById("bgCanvas").getContext("2d");
 
@@ -541,7 +637,8 @@ function Wordwall() {
   // create hidden tables for each alpha to display on the bottom later
   self.answerArea.setupWord(self.q.questions[x]);
       }} // end if questions are loaded
-  else {  setTimeout(function() { self.grid.getWords(); } , 500);}},
+  else {  setTimeout(function() { self.grid.getWords(); } , 500);}
+  self.updateFloatButton();},
 
     display: function(elapsed) {
       // draw grid
@@ -882,6 +979,7 @@ function Wordwall() {
      default:
        break;
    }
+   self.updateFloatButton();
        }
               }; // end discardConfirmDialog
      } // end constructor

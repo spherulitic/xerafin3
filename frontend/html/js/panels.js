@@ -261,6 +261,18 @@ function removePanelInStorageQueue(panel){
 // .panelFloating fixes it over the columns, so docking restores the saved
 // layout without moving anything. The state is transient for the session.
 var activeFloatingPanel = null;
+// A locked floating panel refuses to dock. Canvas games lock the panel while a
+// game is active so the board cannot be shrunk out from under it (#867).
+var floatLockedPanel = null;
+
+function panelFloatIsLocked(panelSuffix){
+  return floatLockedPanel!==null && floatLockedPanel===panelSuffix;
+}
+
+function setPanelFloatLocked(panelSuffix, locked){
+  if (locked) {floatLockedPanel = panelSuffix;}
+  else if (floatLockedPanel===panelSuffix) {floatLockedPanel = null;}
+}
 
 function floatCapableViewport(){
   var width = window.innerWidth || $(window).width() || 0;
@@ -291,6 +303,7 @@ function refreshFloatingRacks(){
 }
 
 function resetFloatingState(){
+  floatLockedPanel = null;
   if (activeFloatingPanel===null) {removeFloatBackdrop();return;}
   var suffix = activeFloatingPanel;
   activeFloatingPanel = null;
@@ -323,6 +336,7 @@ function floatPanel(panelSuffix){
 
 function dockPanel(panelSuffix){
   if (activeFloatingPanel===null) {return;}
+  if (panelFloatIsLocked(activeFloatingPanel)) {return;}
   if (typeof panelSuffix!=='undefined' && activeFloatingPanel!==panelSuffix) {return;}
   var suffix = activeFloatingPanel;
   activeFloatingPanel = null;
@@ -338,15 +352,16 @@ function togglePanelFloat(panelSuffix){
   else {floatPanel(panelSuffix);}
 }
 
-function setPanelFloatEnabled(panelSuffix, enabled){
+function setPanelFloatEnabled(panelSuffix, enabled, keepFloating){
   var $btn = $('#float_button_pan_'+panelSuffix);
   if (!$btn.length) {return;}
   $btn.prop('disabled', !enabled).toggleClass('disabled', !enabled);
-  if (!enabled && activeFloatingPanel===panelSuffix) {dockPanel(panelSuffix);}
+  if (!enabled && !keepFloating && activeFloatingPanel===panelSuffix) {dockPanel(panelSuffix);}
 }
 
 function handleFloatViewportChange(){
-  if (activeFloatingPanel!==null && !floatCapableViewport()) {
+  if (activeFloatingPanel!==null && !panelFloatIsLocked(activeFloatingPanel) &&
+      !floatCapableViewport()) {
     dockPanel(activeFloatingPanel);
   }
 }
@@ -354,6 +369,8 @@ function handleFloatViewportChange(){
 if (typeof xerafin!=='undefined'){
   xerafin.floatPanel = {
     setEnabled: setPanelFloatEnabled,
+    setLocked: setPanelFloatLocked,
+    isLocked: function(panelSuffix){return panelFloatIsLocked(panelSuffix);},
     isFloating: function(panelSuffix){return activeFloatingPanel===panelSuffix;},
     handleViewportChange: handleFloatViewportChange
   };
@@ -495,6 +512,8 @@ function generatePanel(ident, data, targ, refresher, closure){
         };
         $('#minim_button_pan_'+panelSuffix+'> span').toggleClass("glyphicon-chevron-down");
         $('#minim_button_pan_'+panelSuffix+'> span').toggleClass("glyphicon-chevron-up");
+        // Showing a panel again can change how much room a game canvas has.
+        refreshFloatingRacks();
         });
     });
     //Panel hiding from memory on refresh
