@@ -45,12 +45,14 @@ load(fs.readFileSync(path.join(JS, 'wordwall.js'), 'utf8') +
      '\nwindow.Wordwall = Wordwall;', 'wordwall.js');
 
 // The resize path only paints the background; a no-op context is enough.
-// measureText returns a fixed width so menu layout can be checked.
+// measureText returns a fixed width so menu layout can be checked, and
+// fillText records positions so text alignment can be asserted.
+var fillTextCalls = [];
 w.HTMLCanvasElement.prototype.getContext = function () {
   return {
     clearRect: function () {},
     fillRect: function () {},
-    fillText: function () {},
+    fillText: function (text, x, y) { fillTextCalls.push({ text: text, x: x, y: y }); },
     measureText: function () { return { width: 80 }; },
     createPattern: function () { return {}; }
   };
@@ -74,6 +76,7 @@ function setFloating(floating) {
 beforeEach(function () {
   w.localStorage.clear();
   w.localStorage.gWordwallTheme = '1'; // honeydew background, no Image
+  fillTextCalls.length = 0;
   w.xerafin = {
     floatPanel: {
       isFloating: function () { return false; },
@@ -161,6 +164,22 @@ test('menu options are centred on the canvas', function () {
   ww.menu.display(0);
   assert.strictEqual(ww.menu.rightMenuWidth, 80);
   assert.strictEqual(ww.menu.rightMenuRight, ww.INVW / 2 + 40);
+});
+
+test('game over stats are centred on the canvas', function () {
+  var ww = new w.Wordwall();
+  setFloating(true);
+  ww.resize();
+  ww.score.total = 10;
+  ww.score.correct = 5;
+  ww.score.incorrect = 2;
+  fillTextCalls.length = 0;
+
+  ww.gameover.display(0);
+
+  var line = fillTextCalls.filter(function (c) { return c.text === 'Correct: 5'; })[0];
+  assert.ok(line, 'expected the Correct stat to be drawn');
+  assert.strictEqual(line.x, ww.INVW / 2);
 });
 
 test('an active game is never resized', function () {

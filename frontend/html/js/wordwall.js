@@ -787,12 +787,12 @@ function Wordwall() {
   var ctx = document.getElementById("wordwallCanvas").getContext('2d');
   ctx.fillStyle = "honeydew";
   ctx.fillRect(0, 0, this.INVW, this.INVH);
-  ctx.textAlign = "left";
+  ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillStyle = "chocolate";
   var fontSize = Math.ceil(self.INVH/23);
   ctx.font = fontSize + 'pt Alegreya SC';
-  var textX = self.grid.gridXOffset;
+  var textX = self.INVW/2;
   var textY = self.grid.gridYOffset;
   var unanswered = self.score.total - self.score.correct - self.score.incorrect;
   if (self.score.correct + self.score.incorrect > 0)
