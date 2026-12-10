@@ -360,12 +360,12 @@ function createWordwallPrefs(config) {
     timerLabel.appendChild(document.createTextNode('Timer '));
     var minutesInput = document.createElement('input');
     minutesInput.type = 'number';
-    minutesInput.className = 'wwSlotMinutes';
+    minutesInput.className = 'prefInput wwSlotMinutes';
     minutesInput.min = '0.1';
     minutesInput.max = '120';
     minutesInput.step = 'any';
     minutesInput.placeholder = 'Untimed';
-    minutesInput.style.width = '5em';
+    minutesInput.style.width = '7em';
     minutesInput.value = slot.minutes === null ? '' : slot.minutes;
     timerLabel.appendChild(minutesInput);
     timerLabel.appendChild(document.createTextNode(' min'));
@@ -422,10 +422,11 @@ function createWordwallPrefs(config) {
   var sizeInput = document.createElement('input');
   sizeInput.type = 'number';
   sizeInput.id = 'wwScrambleSize';
+  sizeInput.className = 'prefInput';
   sizeInput.min = '1';
   sizeInput.max = '1000';
   sizeInput.step = '1';
-  sizeInput.style.width = '5em';
+  sizeInput.style.width = '7em';
   sizeInput.value = cfg.scramble.size;
   sizeLabel.appendChild(sizeInput);
 
@@ -435,10 +436,11 @@ function createWordwallPrefs(config) {
   var bonusInput = document.createElement('input');
   bonusInput.type = 'number';
   bonusInput.id = 'wwScrambleBonus';
+  bonusInput.className = 'prefInput';
   bonusInput.min = '0.1';
   bonusInput.max = '120';
   bonusInput.step = 'any';
-  bonusInput.style.width = '5em';
+  bonusInput.style.width = '7em';
   bonusInput.value = cfg.scramble.bonusSeconds;
   bonusLabel.appendChild(bonusInput);
 
