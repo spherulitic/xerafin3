@@ -174,10 +174,11 @@ Wordwall.prototype = {
                           if (self.gameState == "active") {
                           self.discardConfirmDialog.enabled = true;} });
   },
-  // Square canvas size. Docked panels keep the historic 3x8 / 360px layout; a
-  // floating panel uses the largest square that fits its 80vw x 80vh box.
-  // Resizing is only allowed between games: grid and menu geometry are derived
-  // from INVW/INVH, so an active board must not move.
+  // Canvas size. Docked panels keep the historic square 3x8 / 360px layout. A
+  // floating panel fills the 80vw x 80vh box: it is wider than it is tall, so
+  // the square cap is dropped there and the grid spreads across the extra
+  // columns. Resizing is only allowed between games: grid and menu geometry
+  // are derived from INVW/INVH, so an active board must not move.
   resize: function() {
     if (this.gameState === 'active') {return;}
     var content = document.getElementById(this.targetDiv);
@@ -186,16 +187,16 @@ Wordwall.prototype = {
                     xerafin.floatPanel.isFloating(this.panelSuffix));
     var width = content.clientWidth - this.canvasIndent;
     if (width <= 0) {width = floating ? this.INVW : this.maxWidth;}
-    var size = width;
     if (floating) {
       var height = this.floatingCanvasHeight(content);
-      if (height > 0) {size = Math.min(width, height);}
+      this.INVW = Math.floor(width);
+      this.INVH = Math.floor(height > 0 ? height : this.INVH);
     } else {
-      size = Math.min(this.maxWidth, width);
+      var size = Math.floor(Math.min(this.maxWidth, width));
+      this.INVW = this.INVH = size;
     }
-    size = Math.floor(size);
-    if (!(size > 0)) {size = this.maxWidth;}
-    this.INVW = this.INVH = size;
+    if (!(this.INVW > 0)) {this.INVW = this.maxWidth;}
+    if (!(this.INVH > 0)) {this.INVH = this.maxWidth;}
     this.applyGridDimensions(floating);
     this.setCanvasDimensions();
     this.grid.layout();
@@ -309,7 +310,9 @@ Wordwall.prototype = {
     case "menu":
         ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
-  var fontSize = Math.ceil(this.INVW/12);
+  // With a wide floating canvas the title must still fit vertically, so cap it
+  // by height. On a square canvas (docked or tall) this is a no-op.
+  var fontSize = Math.ceil(Math.min(this.INVW/12, this.INVH/12));
         ctx.font = fontSize + 'pt Alegreya SC';
         ctx.fillStyle = g;
         ctx.fillText("Wall of Words", this.INVW/2, this.INVH*.15);
@@ -483,7 +486,7 @@ function Wordwall() {
            rightMenuWidth: 0,
            fontSize: 0,
      init: function () {
-       self.menu.rightMenuRight = self.INVW * (4/6);
+       self.menu.rightMenuRight = self.INVW/2;
        self.menu.menuTop = self.INVH/5;
        self.menu.menuItemHeight = self.INVH/12;
        self.menu.fontSize = Math.ceil(self.INVH/23);
@@ -499,6 +502,9 @@ function Wordwall() {
         this.timer += elapsed;
 
         this.rightMenuWidth = ctx.measureText(this.displayTypes.reduce((a,b) => a.length > b.length ? a : b, '')).width;
+        // Center the menu block under the title; on a wide floating canvas the
+        // old 2/3-width anchor looked pushed off to the right.
+        this.rightMenuRight = self.INVW/2 + this.rightMenuWidth/2;
     for(var x=0;x<this.displayTypes.length;x++) {
       if (x==this.selectedType) ctx.fillStyle = "chocolate";
       else ctx.fillStyle = "grey";
@@ -781,13 +787,17 @@ function Wordwall() {
   var ctx = document.getElementById("wordwallCanvas").getContext('2d');
   ctx.fillStyle = "honeydew";
   ctx.fillRect(0, 0, this.INVW, this.INVH);
+  // Left-align the stats with the left edge of the centred "Game Over" heading.
+  var titleFontSize = Math.ceil(self.INVH/12);
+  ctx.font = titleFontSize + 'pt Alegreya SC';
+  var titleWidth = ctx.measureText("Game Over").width;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillStyle = "chocolate";
   var fontSize = Math.ceil(self.INVH/23);
   ctx.font = fontSize + 'pt Alegreya SC';
-  var textX = self.grid.gridXOffset;
-  var textY = self.grid.gridYOffset;
+  var textX = self.INVW/2 - (titleWidth/2);
+  var textY = self.grid.gridYOffset + Math.ceil(fontSize/2);
   var unanswered = self.score.total - self.score.correct - self.score.incorrect;
   if (self.score.correct + self.score.incorrect > 0)
           var accuracy = (self.score.correct*100) / (self.score.correct + self.score.incorrect);
