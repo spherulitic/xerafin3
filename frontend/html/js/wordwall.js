@@ -442,6 +442,12 @@ function wallKeydownListener(e) {
               }
   }
 
+function wordwallSlotLabel(minutes) {
+  if (minutes === null || typeof minutes === 'undefined') {return "Untimed";}
+  var value = Math.round(Number(minutes) * 1000) / 1000;
+  return value + " Minute";
+}
+
 function Wordwall() {
 
   var self = this;
@@ -456,7 +462,8 @@ function Wordwall() {
   this.answerArea = new AnswerArea(self);
   this.timed = false;
   this.isScramble = false;
-  this.scrambleInterval = 6000;
+  var wordwallConfig = getWordwallConfig();
+  this.scrambleBonus = wordwallConfig.scramble.bonusSeconds;
   this.paused = false;
   this.INVW = 60; // default
   this.INVH = 60; // default
@@ -469,9 +476,10 @@ function Wordwall() {
 
   this.gameState = "menu"; // "menu", "active", "inactive"
   this.QUIZ_SIZE = 24;
-  this.scramble_size = 0;
+  this.scramble_size = wordwallConfig.scramble.size;
   this.menu = {
            selectedType: 0,
+           entries: [ ],
            displayTypes: [ ],
            typeSelected: false,
            minDisplayType: 0,
@@ -490,9 +498,37 @@ function Wordwall() {
        self.menu.menuTop = self.INVH/5;
        self.menu.menuItemHeight = self.INVH/12;
        self.menu.fontSize = Math.ceil(self.INVH/23);
-       if (self.quizid == -1) { // cardbox quiz
-         self.menu.displayTypes = ["Untimed", "2 Minute", "5 Minute", "10 Minute", "Scramble"];
-         } else { self.menu.displayTypes = ["Untimed", "2 Minute", "5 Minute", "10 Minute"];}
+       var config = getWordwallConfig();
+       var entries = [];
+       config.slots.forEach(function(slot) {
+         if (slot.enabled) {
+           entries.push({
+             label: wordwallSlotLabel(slot.minutes),
+             minutes: slot.minutes,
+             autoRefill: slot.autoRefill,
+             scramble: false
+           });
+         }
+       });
+       if (self.quizid == -1 && config.scramble.enabled) { // Scramble is cardbox only
+         entries.push({
+           label: "Scramble",
+           minutes: null,
+           autoRefill: true,
+           scramble: true,
+           size: config.scramble.size,
+           bonusSeconds: config.scramble.bonusSeconds
+         });
+       }
+       // Normalizing should always leave one free slot enabled; keep a menu
+       // anyway if a hand-edited config slips through.
+       if (entries.length === 0) {
+         entries.push({label: "Untimed", minutes: null, autoRefill: false, scramble: false});
+       }
+       self.menu.entries = entries;
+       self.menu.displayTypes = entries.map(function(entry) {return entry.label;});
+       if (self.menu.selectedType >= entries.length) {self.menu.selectedType = entries.length - 1;}
+       if (self.menu.selectedType < 0) {self.menu.selectedType = 0;}
            },
        display: function(elapsed) {
         var ctx = document.getElementById("wordwallCanvas").getContext('2d');
@@ -521,53 +557,33 @@ function Wordwall() {
      },
      click: function(e) { if (this.mouseover(e)) this.transition(); },
      transition: function() {
-       var quizid = self.quizid;
-       var type = this.displayTypes[this.selectedType];
+       var entry = this.entries[this.selectedType];
+       if (!entry) {return;}
        self.gameState = "active";
        self.updateFloatButton();
        self.grid.init();
        document.getElementById("answerBox").focus();
 
        // Quiz constructor: wrong guesses -> mark as incorrect, cardbox, blank, quizid
-       // let's autorefill everything for now
-       self.grid.autoRefill = true; // always autorefill noncarbox since it's finite
-       document.getElementById("leftButton").disabled = true;
+       self.isScramble = !!entry.scramble;
+       self.timed = self.isScramble || entry.minutes !== null;
+       self.grid.autoRefill = self.isScramble ? true : !!entry.autoRefill;
+       document.getElementById("leftButton").disabled = self.grid.autoRefill;
 
-       switch(type) {
-       case "2 Minute":
-        self.timed = true;
-        self.isScramble = false;
-        self.timer.timeLeft = 120000; // milliseconds
-        self.timer.totalTime = 120000;
-       break;
-       case "5 Minute":
-        self.timed = true;
-        self.isScramble = false;
-        self.timer.timeLeft = 300000; // milliseconds
-        self.timer.totalTime = 300000; // milliseconds
-       break;
-       case "10 Minute":
-        self.timed = true;
-        self.isScramble = false;
-        self.timer.timeLeft = 600000; // milliseconds
-        self.timer.totalTime = 600000; // milliseconds
-       break;
-       case "Scramble":
-        self.timed = true;
-        self.isScramble = true;
-        self.timer.timeLeft = 2*self.scrambleInterval;
-        self.timer.totalTime = 2*self.scrambleInterval;
-        self.scramble_size = 100;
-       break;
-       default:  // Untimed
-        self.timed = false;
-        self.isScramble = false;
-        if (quizid == -1) {
-          self.grid.autoRefill = false;
-          document.getElementById("leftButton").disabled = false;
-          }
-       break;
-      } // end switch on  type
+       if (self.isScramble) {
+         // Scramble's clock starts at two bonuses and the configured bonus is
+         // divided by the number of answers when an alphagram is solved.
+         self.scrambleBonus = entry.bonusSeconds;
+         self.scramble_size = entry.size;
+         self.timer.timeLeft = 2 * self.scrambleBonus * 1000;
+         self.timer.totalTime = self.timer.timeLeft;
+       } else if (self.timed) {
+         self.timer.timeLeft = entry.minutes * 60000;
+         self.timer.totalTime = self.timer.timeLeft;
+       } else {
+         self.timer.timeLeft = 0;
+         self.timer.totalTime = 0;
+       }
       self.q.loadQuestions(self.QUIZ_SIZE);
       self.grid.getWords();
       }
@@ -672,8 +688,11 @@ function Wordwall() {
         } else if (this.autoRefill && typeof(currQuestion) == "object") {
           this.questions[index] = false; // yeah this is hacky, so sue me
           if (self.isScramble) {
+        if (self.score.correct == self.scramble_size) {self.endgame(); return;}
+        // A scramble larger than the cardbox can supply can never reach its
+        // target; finish instead of waiting forever for questions at EOF.
+        if (self.q.eof && self.score.requested <= 0) {self.endgame(); return;}
         if (self.score.total - self.score.incorrect < self.scramble_size) { this.refill(index); }
-        else if (self.score.correct == self.scramble_size) {self.endgame();}
            } else if (!self.q.eof)  {   this.refill(index); }
          }
     } // end if not paused
@@ -734,7 +753,8 @@ function Wordwall() {
       pausebox: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
 
       addScrambleTime: function() {
-        var adjustment = self.scrambleInterval / self.answerArea.lastAnswered.answers.length;
+        var answers = self.answerArea.lastAnswered.answers.length || 1;
+        var adjustment = (self.scrambleBonus * 1000) / answers;
         this.totalTime = this.totalTime + adjustment;
         this.timeLeft = this.timeLeft + adjustment;
      },
