@@ -217,6 +217,7 @@ function showUserPrefs(response, responseStatus) {
       ['a1','ul','nav nav-pills nav-justified','prefTabs','a0',''],
       ['a1b','li','active','prefAppearanceTab','a1','<a data-toggle="tab" href="#prefAppearanceDiv">Appearance</a>'],
       ['a1d','li','','prefLexiconTab','a1','<a data-toggle="tab" href="#prefLexiconDiv">Lexicons</a>'],
+      ['a1e','li','','prefWordwallTab','a1','<a data-toggle="tab" href="#prefWordwallDiv">Wall of Words</a>'],
       ['a1c','li','','prefGameSettingTab','a1','<a data-toggle="tab" href="#prefOtherDiv">Other</a>'],
       ['a2','div','tab-content well well-sm pre-scrollable prefContent steelRowed','prefContent','a0',''],
       ['a2b','div','tab-pane fade in active','prefAppearanceDiv','a2',''],
@@ -250,11 +251,19 @@ function showUserPrefs(response, responseStatus) {
       ['a2c7b2a','button','btn btn-default','profileButton','a2c7b2','Submit'],
       ['a2d1','div','tab-pane fade','prefLexiconDiv','a2',''],
       ['a2d1a','div','prefHead','prefLexiconHead1','a2d1','Enabled Lexicons'],
-      ['a2d1b','div','prefTable','prefLexiconEnabled','a2d1','']
+      ['a2d1b','div','prefTable','prefLexiconEnabled','a2d1',''],
+      ['a2e','div','tab-pane fade','prefWordwallDiv','a2',''],
+      ['a2e1','div','prefHead','prefWordwallHead','a2e','Menu Slots'],
+      ['a2e2','div','prefWordwallSlots','prefWordwallSlots','a2e',''],
+      ['a2e3','div','prefHead','prefWordwallScrambleHead','a2e','Scramble'],
+      ['a2e4','div','prefWordwallScramble','prefWordwallScramble','a2e',''],
+      ['a2e5','div','prefPar','prefWordwallResetWrap','a2e',''],
+      ['a2e5a','button','btn btn-default','prefWordwallReset','a2e5','Restore Defaults']
       //['a2d1c','div','prefHead','prefLexiconHead2','a2d1','Available Lexicons'],
       //['a2d1d','div','prefTable','prefLexiconAvail','a2d1','']
     ]);
     createLexiconEnabled(lexes);
+    createWordwallPrefs();
     if (typeof(localStorage.gSound)=='undefined'){
       isMobile()? localStorage.setItem('gSound', '1'):localStorage.setItem('gSound', '0')
     };
@@ -322,6 +331,236 @@ function showUserPrefs(response, responseStatus) {
     $('#profileButton').on('click', function(){uploadProfileImage();});
   }
 } // end showUserPrefs
+
+function createWordwallPrefs(config) {
+  var cfg = config || getWordwallConfig();
+  var slotsWrap = document.getElementById('prefWordwallSlots');
+  var scrambleWrap = document.getElementById('prefWordwallScramble');
+  if (!slotsWrap || !scrambleWrap) {return;}
+  slotsWrap.innerHTML = '';
+  scrambleWrap.innerHTML = '';
+
+  var slotTitles = ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'];
+  cfg.slots.forEach(function(slot, index) {
+    var row = document.createElement('div');
+    row.className = 'prefPar prefWordwallSlot';
+    row.style.cssText = 'display:flex;align-items:center;flex-wrap:wrap;gap:8px;';
+
+    var enabledLabel = document.createElement('label');
+    enabledLabel.style.margin = '0';
+    var enabledBox = document.createElement('input');
+    enabledBox.type = 'checkbox';
+    enabledBox.className = 'wwSlotEnabled';
+    enabledBox.checked = slot.enabled;
+    enabledLabel.appendChild(enabledBox);
+    enabledLabel.appendChild(document.createTextNode(' ' + slotTitles[index]));
+
+    var timerLabel = document.createElement('label');
+    timerLabel.style.margin = '0';
+    timerLabel.appendChild(document.createTextNode('Timer '));
+    var minutesInput = document.createElement('input');
+    minutesInput.type = 'text';
+    minutesInput.inputMode = 'decimal';
+    minutesInput.className = 'prefInput wwSlotMinutes';
+    minutesInput.placeholder = 'Untimed';
+    minutesInput.style.width = '7em';
+    minutesInput.value = slot.minutes === null ? '' : slot.minutes;
+    timerLabel.appendChild(minutesInput);
+    timerLabel.appendChild(document.createTextNode(' min'));
+
+    var refillLabel = document.createElement('label');
+    refillLabel.style.margin = '0';
+    var refillBox = document.createElement('input');
+    refillBox.type = 'checkbox';
+    refillBox.className = 'wwSlotRefill';
+    refillBox.checked = slot.autoRefill;
+    refillLabel.appendChild(refillBox);
+    refillLabel.appendChild(document.createTextNode(' Auto-refill'));
+
+    row.appendChild(enabledLabel);
+    row.appendChild(timerLabel);
+    row.appendChild(refillLabel);
+    slotsWrap.appendChild(row);
+
+    enabledBox.addEventListener('change', function() {
+      // Scramble is cardbox-only, so at least one free slot must stay enabled.
+      if (!enabledBox.checked) {
+        var enabledBoxes = slotsWrap.querySelectorAll('.wwSlotEnabled');
+        var anyEnabled = Array.prototype.some.call(enabledBoxes, function(box) {return box.checked;});
+        if (!anyEnabled) {enabledBox.checked = true; return;}
+      }
+      saveWordwallPrefsUI();
+    });
+    minutesInput.addEventListener('change', saveWordwallPrefsUI);
+    refillBox.addEventListener('change', saveWordwallPrefsUI);
+  });
+
+  var slotsNote = document.createElement('div');
+  slotsNote.className = 'noselect';
+  slotsNote.style.cssText = 'font-size:0.85em;padding:2px 0 4px 0;';
+  slotsNote.innerHTML = 'Leave the timer blank for Untimed. Disabled slots are hidden from the menu.';
+  slotsWrap.appendChild(slotsNote);
+
+  var scrambleRow = document.createElement('div');
+  scrambleRow.className = 'prefPar';
+  scrambleRow.style.cssText = 'display:flex;align-items:center;flex-wrap:wrap;gap:8px;';
+
+  var scrambleEnabledLabel = document.createElement('label');
+  scrambleEnabledLabel.style.margin = '0';
+  var scrambleEnabled = document.createElement('input');
+  scrambleEnabled.type = 'checkbox';
+  scrambleEnabled.id = 'wwScrambleEnabled';
+  scrambleEnabled.checked = cfg.scramble.enabled;
+  scrambleEnabledLabel.appendChild(scrambleEnabled);
+  scrambleEnabledLabel.appendChild(document.createTextNode(' Enable Scramble (cardbox quizzes)'));
+
+  var sizeLabel = document.createElement('label');
+  sizeLabel.style.margin = '0';
+  sizeLabel.appendChild(document.createTextNode('Words '));
+  var sizeInput = document.createElement('input');
+  sizeInput.type = 'text';
+  sizeInput.inputMode = 'numeric';
+  sizeInput.id = 'wwScrambleSize';
+  sizeInput.className = 'prefInput';
+  sizeInput.style.width = '7em';
+  sizeInput.value = cfg.scramble.size;
+  sizeLabel.appendChild(sizeInput);
+
+  var bonusLabel = document.createElement('label');
+  bonusLabel.style.margin = '0';
+  bonusLabel.appendChild(document.createTextNode('Seconds per correct alphagram '));
+  var bonusInput = document.createElement('input');
+  bonusInput.type = 'text';
+  bonusInput.inputMode = 'decimal';
+  bonusInput.id = 'wwScrambleBonus';
+  bonusInput.className = 'prefInput';
+  bonusInput.style.width = '7em';
+  bonusInput.value = cfg.scramble.bonusSeconds;
+  bonusLabel.appendChild(bonusInput);
+
+  var fixedRefillLabel = document.createElement('label');
+  fixedRefillLabel.style.margin = '0';
+  var fixedRefill = document.createElement('input');
+  fixedRefill.type = 'checkbox';
+  fixedRefill.checked = true;
+  fixedRefill.disabled = true;
+  fixedRefillLabel.appendChild(fixedRefill);
+  fixedRefillLabel.appendChild(document.createTextNode(' Auto-refill (always on)'));
+
+  scrambleRow.appendChild(scrambleEnabledLabel);
+  scrambleRow.appendChild(sizeLabel);
+  scrambleRow.appendChild(bonusLabel);
+  scrambleRow.appendChild(fixedRefillLabel);
+  scrambleWrap.appendChild(scrambleRow);
+
+  var note = document.createElement('div');
+  note.className = 'noselect';
+  note.style.cssText = 'font-size:0.85em;padding:2px 0 4px 0;';
+  note.innerHTML = 'The scramble clock starts at twice the bonus. The bonus is divided by the number of answers in the alphagram.';
+  scrambleWrap.appendChild(note);
+
+  scrambleEnabled.addEventListener('change', saveWordwallPrefsUI);
+  sizeInput.addEventListener('change', saveWordwallPrefsUI);
+  bonusInput.addEventListener('change', saveWordwallPrefsUI);
+
+  var resetButton = document.getElementById('prefWordwallReset');
+  if (resetButton) {
+    resetButton.onclick = function() {
+      saveWordwallConfig(defaultWordwallConfig());
+      createWordwallPrefs();
+      applyWordwallPrefs();
+    };
+  }
+}
+
+// Text fields are used instead of number inputs so there are no spinner
+// arrows, but the values must still parse as numbers before they are saved.
+function readWordwallNumberInput(input, allowBlank) {
+  var raw = input.value.trim();
+  input.style.borderColor = '';
+  if (raw === '') {return {ok: allowBlank, value: null};}
+  // Positive decimal only: negative signs and other junk are rejected.
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(raw)) {return {ok: false, value: null};}
+  var value = Number(raw);
+  if (!isFinite(value)) {return {ok: false, value: null};}
+  return {ok: true, value: value};
+}
+
+function readWordwallPrefsUI() {
+  var cfg = getWordwallConfig();
+  var rows = document.querySelectorAll('#prefWordwallSlots .prefWordwallSlot');
+  var invalidInput = null;
+  function markInvalid(input) {
+    input.style.borderColor = 'red';
+    if (!invalidInput) {invalidInput = input;}
+  }
+  for (var i = 0; i < rows.length && i < cfg.slots.length; i++) {
+    var minutesInput = rows[i].querySelector('.wwSlotMinutes');
+    var minutes = readWordwallNumberInput(minutesInput, true);
+    if (!minutes.ok) {markInvalid(minutesInput);}
+    cfg.slots[i] = {
+      enabled: rows[i].querySelector('.wwSlotEnabled').checked,
+      minutes: minutes.ok ? minutes.value : cfg.slots[i].minutes,
+      autoRefill: rows[i].querySelector('.wwSlotRefill').checked
+    };
+  }
+  var scrambleEnabled = document.getElementById('wwScrambleEnabled');
+  if (scrambleEnabled) {
+    var sizeInput = document.getElementById('wwScrambleSize');
+    var bonusInput = document.getElementById('wwScrambleBonus');
+    var size = readWordwallNumberInput(sizeInput, false);
+    var bonus = readWordwallNumberInput(bonusInput, false);
+    if (!size.ok) {markInvalid(sizeInput);}
+    if (!bonus.ok) {markInvalid(bonusInput);}
+    cfg.scramble = {
+      enabled: scrambleEnabled.checked,
+      size: size.ok ? size.value : cfg.scramble.size,
+      bonusSeconds: bonus.ok ? bonus.value : cfg.scramble.bonusSeconds
+    };
+  }
+  if (invalidInput) {
+    invalidInput.focus();
+    return null;
+  }
+  return cfg;
+}
+
+function syncWordwallPrefsUI(cfg) {
+  var rows = document.querySelectorAll('#prefWordwallSlots .prefWordwallSlot');
+  for (var i = 0; i < rows.length && i < cfg.slots.length; i++) {
+    rows[i].querySelector('.wwSlotEnabled').checked = cfg.slots[i].enabled;
+    rows[i].querySelector('.wwSlotMinutes').value =
+      cfg.slots[i].minutes === null ? '' : cfg.slots[i].minutes;
+    rows[i].querySelector('.wwSlotRefill').checked = cfg.slots[i].autoRefill;
+  }
+  var scrambleEnabled = document.getElementById('wwScrambleEnabled');
+  if (scrambleEnabled) {
+    scrambleEnabled.checked = cfg.scramble.enabled;
+    document.getElementById('wwScrambleSize').value = cfg.scramble.size;
+    document.getElementById('wwScrambleBonus').value = cfg.scramble.bonusSeconds;
+  }
+}
+
+function applyWordwallPrefs() {
+  if (typeof wordwall !== 'undefined' && wordwall && wordwall.menu &&
+      typeof wordwall.menu.init === 'function' && wordwall.gameState !== 'active') {
+    wordwall.menu.selectedType = 0;
+    wordwall.menu.init();
+  }
+}
+
+function saveWordwallPrefsUI() {
+  var cfg = readWordwallPrefsUI();
+  if (!cfg) {
+    if (typeof gFloatingAlert === 'function') {
+      gFloatingAlert('wordwallPrefsAlert', 3000, 'Wall of Words', 'Please enter a valid number.', 500);
+    }
+    return;
+  }
+  var normalized = saveWordwallConfig(cfg);
+  syncWordwallPrefsUI(normalized);
+  applyWordwallPrefs();
+}
 
 function uploadProfileImage() {
   $("#profileButton").prop("disabled", true);

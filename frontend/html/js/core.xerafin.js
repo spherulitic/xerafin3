@@ -90,6 +90,7 @@ Config.prototype = {
     if (!localStorage.soundEnabled) {localStorage.soundEnabled = true;}
     if (!localStorage.musicEnabled) {localStorage.musicEnabled = true;}
     if (!localStorage.gWordwallTheme) {localStorage.gWordwallTheme = 0;}
+    localStorage.gWordwallConfig = JSON.stringify(getWordwallConfig());
     if (!localStorage.gTileDisplay) {localStorage.gTileDisplay = 0;}
     if (!localStorage.qQPanelOpen) {localStorage.qQPanelOpen = (isMobile()? 0 : 1);}
     if (typeof(localStorage.showAnswersQuiz)=='undefined'){localStorage.setItem('showAnswersQuiz', '1')};
@@ -292,4 +293,65 @@ Config.prototype = {
 }
 function Config(data={}){
   this.init();
+}
+// Wall of Words menu slots. One versioned JSON blob keeps the four
+// configurable slots and the cardbox scramble settings together.
+function defaultWordwallConfig() {
+  return {
+    v: 1,
+    slots: [
+      { enabled: true, minutes: null, autoRefill: false }, // Untimed
+      { enabled: true, minutes: 2, autoRefill: true },
+      { enabled: true, minutes: 5, autoRefill: true },
+      { enabled: true, minutes: 10, autoRefill: true }
+    ],
+    scramble: { enabled: true, size: 100, bonusSeconds: 6 }
+  };
+}
+function clampWordwallNumber(value, min, max, fallback) {
+  var n = Number(value);
+  if (!isFinite(n)) {return fallback;}
+  return Math.min(max, Math.max(min, Math.round(n * 1000) / 1000));
+}
+function normalizeWordwallConfig(raw) {
+  var defaults = defaultWordwallConfig();
+  if (!raw || typeof raw !== 'object') {return defaults;}
+  var slots = [];
+  for (var i = 0; i < defaults.slots.length; i++) {
+    var source = (Array.isArray(raw.slots) && raw.slots[i]) ? raw.slots[i] : {};
+    var fallback = defaults.slots[i];
+    var minutes = null;
+    if (typeof source.minutes !== 'undefined' && source.minutes !== null &&
+        String(source.minutes).trim() !== '') {
+      minutes = clampWordwallNumber(source.minutes, 0.1, 120, fallback.minutes);
+    }
+    slots.push({
+      enabled: (typeof source.enabled === 'boolean') ? source.enabled : fallback.enabled,
+      minutes: minutes,
+      autoRefill: (typeof source.autoRefill === 'boolean') ? source.autoRefill : fallback.autoRefill
+    });
+  }
+  // The menu must keep at least one free slot: Scramble is cardbox-only.
+  if (!slots.some(function(slot) {return slot.enabled;})) {slots[0].enabled = true;}
+  var scrambleSource = (raw.scramble && typeof raw.scramble === 'object') ? raw.scramble : {};
+  return {
+    v: defaults.v,
+    slots: slots,
+    scramble: {
+      enabled: (typeof scrambleSource.enabled === 'boolean') ? scrambleSource.enabled : defaults.scramble.enabled,
+      size: Math.round(clampWordwallNumber(scrambleSource.size, 1, 1000, defaults.scramble.size)),
+      bonusSeconds: clampWordwallNumber(scrambleSource.bonusSeconds, 0.1, 120, defaults.scramble.bonusSeconds)
+    }
+  };
+}
+function getWordwallConfig() {
+  var raw = null;
+  try {raw = JSON.parse(localStorage.gWordwallConfig);}
+  catch (error) {raw = null;}
+  return normalizeWordwallConfig(raw);
+}
+function saveWordwallConfig(config) {
+  var normalized = normalizeWordwallConfig(config);
+  localStorage.gWordwallConfig = JSON.stringify(normalized);
+  return normalized;
 }
