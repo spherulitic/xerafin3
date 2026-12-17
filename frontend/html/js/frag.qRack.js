@@ -134,34 +134,41 @@ QRack.prototype = {
 			this.readyTest = setTimeout(QRack.prototype.calcWidths.bind(this,after),100);
 		}
 	},
-	calcWidthsTwo: function(){
-			this.availableWidth = $('#'+this.container.id).width() - 20;
-				if (this.display===0) {this.rackSize = this.alpha.length*(this.maxTileSize+1);}
-				else {this.rackSize = this.getHookWidth(this.alpha,40);}
-				if (this.rackSize>this.availableWidth){
+	chooseLayout: function(availableWidth, preferredRackSize){
+			this.availableWidth = availableWidth;
+			this.rackSize = preferredRackSize;
+				if (preferredRackSize>availableWidth){
 					this.hookWidth = this.hookMin.value;
 					this.hookSize = this.minHookSize;
-					this.rackSize= this.availableWidth - (2*this.hookMin.value);
+					this.rackSize= availableWidth - (2*this.hookMin.value);
 				}
 				else {
-					if (this.rackSize+(2*this.hookMax.value)<=this.availableWidth){
-						this.hookWidth = (this.availableWidth - this.rackSize)/2;
+					if (preferredRackSize+(2*this.hookMax.value)<=availableWidth){
+						this.hookWidth = (availableWidth - preferredRackSize)/2;
 						this.hookSize = this.maxHookSize;
 					}
 					else {
-						if (this.rackSize+(2*this.hookMin.value) < this.availableWidth){ //if the rack will fit somehow (the lowest value will fit
+						if (preferredRackSize+(2*this.hookMin.value) < availableWidth){ //if the rack will fit somehow (the lowest value will fit
 							this.hookSize = this.findRecursive((this.maxHookSize+this.minHookSize)/2,(this.maxHookSize-this.minHookSize)/2);
-							this.hookWidth = (this.availableWidth - this.rackSize)/2;
-							this.rackSize= this.availableWidth - (2*this.hookSize);
+							this.hookWidth = (availableWidth - preferredRackSize)/2;
 						}
 						else {
 							this.hookSize = this.minHookSize;
 							this.hookWidth = this.hookMin.value;
-							this.rackSize= this.availableWidth - (2*this.hookMin.value);
+							this.rackSize= availableWidth - (2*this.hookMin.value);
 						}
 					}
 
 				}
+			return {'rackSize':this.rackSize,'hookWidth':this.hookWidth,'hookSize':this.hookSize};
+	},
+	calcWidthsTwo: function(){
+			this.availableWidth = $('#'+this.container.id).width() - 20;
+			let preferredRackSize = (this.display===0) ? this.alpha.length*(this.maxTileSize+this.tileSpacing) : this.getHookWidth(this.alpha,40);
+			let layout = this.chooseLayout(this.availableWidth, preferredRackSize);
+			this.rackSize = layout.rackSize;
+			this.hookWidth = layout.hookWidth;
+			this.hookSize = layout.hookSize;
 			$(this.leftHook).css({'width':this.hookWidth+'px','min-width':this.hookWidth+'px','font-size':this.hookSize+'px','line-height':this.hookSize*0.7+'px','vertical-align':'middle'});
 			$(this.rightHook).css({'width':this.hookWidth+'px','min-width':this.hookWidth+'px','font-size':this.hookSize+'px','line-height':this.hookSize*0.7+'px','vertical-align':'middle'});
 	},
@@ -193,9 +200,25 @@ QRack.prototype = {
 			$(self.container).append(self.leftHook,self.rack.output(),self.rightHook);
 		});
 	},
+	observeResize: function(){
+		if (typeof ResizeObserver==='undefined') {return;}
+		let parent = document.getElementById(this.pare);
+		if (!parent) {return;}
+		let self = this;
+		this.observedParentWidth = parent.getBoundingClientRect().width;
+		this.resizeObserver = new ResizeObserver(function(entries){
+			let width = entries[0].contentRect.width;
+			if (Math.abs(width - self.observedParentWidth) < 0.5) {return;}
+			self.observedParentWidth = width;
+			if (width <= 0 || !self.initialized || typeof self.alpha==='undefined') {return;}
+			self.resizeFunction();
+		});
+		this.resizeObserver.observe(parent);
+	},
 	show: function(){
 		$('#'+this.pare).append(this.container);
 		this.initialized=true;
+		if (!this.resizeObserver) {this.observeResize();}
 	},
 	output: function(){
 		return this.container;
@@ -208,6 +231,8 @@ function QRack(data){
 	this.tileValues = Number(localStorage.gTileDisplay);
 	this.initialized = false;
 	this.maxTileSize = 40;
+	// Tile.build() adds 1px margin on each side of every tile.
+	this.tileSpacing = 2;
 	this.maxHookSize = 24;
 	this.minHookSize = 16;
 	this.maxHookLetters = 6;

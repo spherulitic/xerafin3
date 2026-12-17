@@ -57,6 +57,8 @@ function createWindow() {
        '\nwindow.Tile = Tile;', 'frag.tile.js');
   load(fs.readFileSync(path.join(JS, 'frag.alphaDisplay.js'), 'utf8') +
        '\nwindow.AlphaDisplay = AlphaDisplay;', 'frag.alphaDisplay.js');
+  load(fs.readFileSync(path.join(JS, 'frag.qRack.js'), 'utf8') +
+       '\nwindow.QRack = QRack;', 'frag.qRack.js');
   load(fs.readFileSync(path.join(JS, 'frag.qAnswers.js'), 'utf8') +
        '\nwindow.QAnswers = QAnswers;', 'frag.qAnswers.js');
   load(fs.readFileSync(path.join(JS, 'frag.answerArea.js'), 'utf8') +

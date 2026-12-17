@@ -21,6 +21,7 @@ Tile.prototype = {
 			'cursor':'grab',
 			'cursor':'-webkit-grab',
 			'margin':'0 auto',
+			// Keep this in sync with tileSpacing in QRack/AlphaDisplay.
 			'margin-right':'1px',
 			'margin-left':'1px',
 			'display':'inline-block',
