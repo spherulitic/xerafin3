@@ -11,7 +11,7 @@
   <script src="https://ajax.googleapis.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js"></script>
   <script async src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui-touch-punch/0.2.3/jquery.ui.touch-punch.min.js"></script>
   <script src="https://ko-fi.com/widgets/widget_2.js"></script>
-  <script src="js/core.xScripts.js?v=20261210"></script>
+  <script src="js/core.xScripts.js?v=20261216"></script>
   <!-- Bootstrap code -->
   <link rel="stylesheet" href="vendor/bootstrap/css/bootstrap.css">
   <link rel="stylesheet" href="vendor/bootstrap/css/bootstrap-theme.min.css">
@@ -19,12 +19,12 @@
   <link href="vendor/font-awesome/css/solid.css" rel="stylesheet">
   <link href="vendor/font-awesome/css/regular.css" rel="stylesheet">
   <script src="vendor/bootstrap/js/bootstrap.min.js"></script>
-  <link href="styles/styles.css?v=1" rel="stylesheet" type="text/css" />
+  <link href="styles/styles.css?v=2" rel="stylesheet" type="text/css" />
   <link href="styles/paginStyles.css?v=1" rel="stylesheet" type="text/css" />
   <link href="styles/prefs.css?v=1" rel="stylesheet" type="text/css" />
   <link href="styles/overview.css?v=1" rel="stylesheet" type="text/css" />
-  <script src="js/proto.js?v=20261210"></script>
-  <script src="js/util.general.js?v=20261210"></script>
+  <script src="js/proto.js?v=20261216"></script>
+  <script src="js/util.general.js?v=20261216"></script>
 <script>
 // Run this BEFORE initKeycloak
 function clearOIDCState() {
@@ -154,14 +154,14 @@ function showKeycloakDownMessage(message) {
 
 <!------------------------------------------------------------------------------------------------------------->
 function debounce(fn, delay) {
-//  var timer = null;
-//  return function () {
-//    var context = this, args = arguments;
-//    clearTimeout(timer);
-//    timer = setTimeout(function () {
-//      fn.apply(context, args);
-//    }, delay);
-//  };
+  var timer = null;
+  return function () {
+    var context = this, args = arguments;
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      fn.apply(context, args);
+    }, delay);
+  };
 }
 <!------------------------------------------------------------------------------------------------------------->
 function isMobileTwo() {
@@ -210,7 +210,7 @@ async function getUnloggedStats() {
     //var screenOrientation = ($(window).width() > $(window).height())? 90 : 0;
     $.ajaxSetup({cache: false});
     if (!isMobile()) {$(window).resize(debounce(function(event){onResize();},200))}
-    else {$(window).resize(function(event){debounce(function(event){switch_areas();},200)})};
+    else {$(window).resize(debounce(function(event){switch_areas();},200))};
 <!------------------------------------------------------------------------------------------------------------->
     function switch_areas(){
       $('#mainLayer').ready(function (){

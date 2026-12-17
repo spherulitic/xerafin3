@@ -95,8 +95,8 @@ AlphaDisplay.prototype = {
 		$(this.container).css({'vertical-align':'middle','margin':'auto'});
 	},
 	calcSize: function(){
-		var x = Math.floor((this.space/this.alpha.length))-2;
-		if (x > this.maxTileSize) {this.space = (this.maxTileSize + 1)*this.alpha.length; return this.maxTileSize;} else {return x;}
+		var x = Math.floor((this.space/this.alpha.length))-this.tileSpacing;
+		if (x > this.maxTileSize) {this.space = (this.maxTileSize + this.tileSpacing)*this.alpha.length; return this.maxTileSize;} else {return x;}
 	},
 	calcFontSize: function(value){
 		var testDiv = document.createElement('div');
@@ -130,6 +130,8 @@ AlphaDisplay.prototype = {
 
 function AlphaDisplay(data){
 	this.maxTileSize = data.maxTileSize || 40;
+	// Tile.build() adds 1px margin on each side of every tile.
+	this.tileSpacing = data.tileSpacing || 2;
 	if (typeof data.space!=='undefined') {this.space = data.space;}
 	if (typeof data.tileSize!=='undefined') {this.tileSize = data.tileSize;}
 	this.display = data.display || 0;
