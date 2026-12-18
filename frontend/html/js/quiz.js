@@ -367,6 +367,8 @@ class Question {
 // difficulty 4 means "not due in cardbox" which is true if it's not in cardbox at all
     this.difficulty = (typeof response.difficulty === "undefined" ? 4 : response.difficulty);
     this.unanswered = response.answers.slice(0); // this changes so it must be a copy
+    this.typedAnswers = new Set(); // words entered correctly (markCorrect doesn't touch)
+    this.completedAlphas = []; // concrete alphas whose blank answer group is complete
     this.complete = false;
     this.wrongGuess = false;
     this.firstSubmit = true; // first time submit, increment "questions solved" on the server
@@ -392,6 +394,17 @@ class Question {
       if ((x = this.unanswered.indexOf(answer)) > -1) {
       // new correct answer
         this.unanswered.splice(x, 1);
+        this.typedAnswers.add(answer);
+        if (isBlankAlpha(this.alpha)) {
+          // Concrete alpha groups advance independently once every word in
+          // the group has been typed.
+          let concrete = toAlpha(answer);
+          let group = this.answers.filter(w => toAlpha(w) === concrete);
+          if (this.completedAlphas.indexOf(concrete) === -1 &&
+              group.every(w => this.typedAnswers.has(w))) {
+            this.completedAlphas.push(concrete);
+          }
+        }
         if (this.unanswered.length == 0) {
           this.complete = true;
           this.autoSubmitQuestion(); // autosubmit when question is complete?
@@ -468,6 +481,11 @@ class Question {
     };
     // explicit cardbox target (moveToCardbox); server schedules exactly there
     if (setCardbox !== null) { d.setCardbox = setCardbox; }
+    // Only concrete alphagrams whose words were all typed correctly advance;
+    // a wrong submission never sends cardbox credit.
+    if (correct && isBlankAlpha(this.alpha) && this.completedAlphas.length) {
+      d.completedAlphas = this.completedAlphas.slice();
+    }
 
     this.submitted = true;
     fetchWithAuth("submitQuestion", {method:"POST",body:JSON.stringify(d)})
@@ -503,13 +521,14 @@ processSubmissionResult(response, correct) {
     this.cardbox = auxData.cardbox ?? -1;
 
     // Update overview if needed. Ad-hoc (blank drill) questions are not part
-    // of any quiz or cardbox list, so leave the overview alone.
-    const isCardbox = (this.quizid === -1);
-    if (!this.ephemeral && overview.data.activeList) {
+    // of any quiz or cardbox list, but a completed concrete card can still
+    // move in the cardbox and should refresh its summary.
+    const isCardbox = (this.quizid === -1) && !this.ephemeral;
+    if (overview.data.activeList) {
         if (isCardbox || response.cardboxUpdated) {
             overview.fetchCardboxSummary();
         }
-        if (!isCardbox) {
+        if (!isCardbox && !this.ephemeral) {
             overview.updateOverview();
         }
     }

@@ -242,9 +242,34 @@ def _cardbox_aux(alpha):
   return xu.check401(requests.post(url, headers=g.headers, json={"alpha": alpha})).json()
 
 def _is_blank(alpha):
-  '''True for a blank question key ("AAIINR?"). Blank keys never touch the
-     cardbox, so every cardbox path is skipped for them. '''
+  '''True for a blank question key ("AAIINR?"). The ? key itself never touches
+     the cardbox; completed concrete answers are handled separately. '''
   return isinstance(alpha, str) and '?' in alpha
+
+def _blank_concrete_alphas(blank, completed):
+  '''Validate and dedupe concrete alphagrams completed on a blank question.
+
+     Each concrete alpha must be the blank's core plus exactly one letter
+     (no '?'). Anything malformed or unrelated is ignored. '''
+  if (not _is_blank(blank) or
+      not _is_canonical_key(blank, allow_blank=True)):
+    return []
+  core = blank[:-1]
+  if not isinstance(completed, list):
+    return []
+  result = [ ]
+  seen = set()
+  for concrete in completed:
+    if not isinstance(concrete, str) or concrete in seen:
+      continue
+    if not _is_canonical_key(concrete) or len(concrete) != len(core) + 1:
+      continue
+    if not any(concrete[:i] + concrete[i+1:] == core
+               for i in range(len(concrete))):
+      continue
+    seen.add(concrete)
+    result.append(concrete)
+  return result
 
 def _is_canonical_key(alpha, allow_blank=False):
   '''Validate a question key: uppercase letters, sorted, optional trailing ?.'''
@@ -443,15 +468,28 @@ def submitQuestion():
   result['cardboxUpdated'] = False
 
   if _is_blank(alpha):
-    # Blank questions never create or move cards (epic #195). Record quiz
-    # progress only and report the cardbox state without touching it, even if
-    # the client sent a cardbox target.
+    # The '?' key never enters the cardbox, but a correct blank answer can
+    # complete concrete alphagrams (core + supplied letter). Advance only
+    # existing, due cards; wrong submissions never move the cardbox.
+    moved = False
+    score = None
+    if correct:
+      completed = _blank_concrete_alphas(alpha,
+                                         params.get('completedAlphas'))
+      for concrete in completed:
+        auxInfo = _cardbox_aux(concrete).get("aux") or { }
+        cardbox = auxInfo.get("cardbox")
+        if cardbox is None or auxInfo.get("difficulty") == 4:
+          continue
+        _, score = _cardbox_op(concrete, cardbox + 1, True)
+        moved = True
     if quizid > -1:
       if correct:
         mark_correct(alpha, quizid)
       else:
         mark_wrong(alpha, quizid)
-    result['score'] = _cardbox_score()
+    result['cardboxUpdated'] = moved
+    result['score'] = score if moved else _cardbox_score()
     result['aux'] = {"alpha": alpha, "aux": { }}
   elif setCardbox is not None:
     # explicit direct schedule (alpha stats dropdown, moveToCardbox)
