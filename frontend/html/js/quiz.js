@@ -515,10 +515,13 @@ processSubmissionResult(response, correct) {
     this.firstSubmit = false;
     this.lastSubmit = correct;
 
-    // Handle response data
-    const auxData = response.aux?.aux || {};
-    this.nextScheduled = auxData.nextScheduled ?? -1;
-    this.cardbox = auxData.cardbox ?? -1;
+    // Handle response data. Blank keys are not cardbox entries, so leave
+    // their cardbox/due fields untouched (QInfo renders them blank).
+    if (!isBlankAlpha(this.alpha)) {
+        const auxData = response.aux?.aux || {};
+        this.nextScheduled = auxData.nextScheduled ?? -1;
+        this.cardbox = auxData.cardbox ?? -1;
+    }
 
     // Update overview if needed. Ad-hoc (blank drill) questions are not part
     // of any quiz or cardbox list, but a completed concrete card can still

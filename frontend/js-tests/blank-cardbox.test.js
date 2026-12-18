@@ -1,7 +1,11 @@
 // Cardbox credit for completed concrete alphagrams on blank questions (#831).
 const { test } = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const { createWindow } = require('./support');
+
+const QINFO = path.join(__dirname, '..', 'html', 'js', 'frag.qInfo.js');
 
 function questionResponse(alpha, answers, extra) {
   const words = {};
@@ -215,6 +219,49 @@ test('ephemeral blank drill leaves overview alone when no card moved', async fun
 
     assert.strictEqual(w.overview.summaryFetches, 0);
     assert.strictEqual(w.overview.overviewUpdates, 0);
+  } finally {
+    w.close();
+  }
+});
+
+test('blank submit leaves the question cardbox and due fields untouched', async function () {
+  const { w } = createWindow();
+  try {
+    installGlobals(w);
+    const calls = [];
+    captureFetch(w, { cardboxUpdated: false }, calls);
+    const q = new w.Question(
+      questionResponse('EIKNPR?', ['PERJINK', 'PREJINK'],
+                       { quizid: -1, ephemeral: true }), true, -1);
+
+    q.submitQuestion(true);
+    await tick();
+
+    assert.strictEqual(q.cardbox, null);
+    assert.strictEqual(q.nextScheduled, null);
+  } finally {
+    w.close();
+  }
+});
+
+test('QInfo renders blank question cardbox and due date cells blank', function () {
+  const { w } = createWindow();
+  try {
+    installGlobals(w);
+    w.eval(fs.readFileSync(QINFO, 'utf8') + '\nwindow.QInfo = QInfo;');
+    const row = w.document.createElement('tr');
+    for (let i = 0; i < 5; i++) {
+      row.appendChild(w.document.createElement('td'));
+    }
+    const info = Object.create(w.QInfo.prototype);
+    info.cbContent = row;
+    info.data = { alpha: 'EIKNPR?', cardbox: -1, nextScheduled: -1 };
+
+    info.checkQuestion();
+
+    const cells = w.$(row).find('td');
+    assert.strictEqual(cells.eq(1).html(), '');
+    assert.strictEqual(cells.eq(2).html(), '');
   } finally {
     w.close();
   }
