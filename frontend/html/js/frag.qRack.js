@@ -8,8 +8,15 @@ QRack.prototype = {
 	},
 	resizeFunction: function(){
 		let self=this;
+		if (typeof self.alpha==='undefined' || self.alpha===null) {return;}
 		if (typeof (self.rack)!=='undefined'){
 			if (typeof (self.rack.container)!=='undefined'){
+				// The resize observer can fire when the hidden game region is
+				// shown, before the first render has populated the rack. There
+				// is no tile order to preserve yet; leave the pending layout
+				// from newWord to draw the question instead of reading the
+				// empty rack (getTileConfig returns "", which would clear it).
+				if (!self.rack.alpha) {return;}
 				let x= (self.cycling? self.current: self.rack.getTileConfig());
 				self.calcWidths(function(){
 					self.tileValues = Number(localStorage.gTileDisplay);
