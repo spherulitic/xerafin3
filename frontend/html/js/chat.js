@@ -4,6 +4,67 @@ function initChatGlobals() {
   CHAT_QUEUE_MAX_LENGTH = 150;
   lastReadRow = 0;
 }
+
+// Chat text is never interpreted as HTML. The only things the renderer
+// recognises are numeric character references (what parseEmoji writes) and
+// the [[sloth:ALPHA]] marker, which becomes a button that starts a sloth
+// drill in the viewer's selected lexicon. Everything else is text.
+var CHAT_ENTITY_RE = /^&#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}));/;
+var CHAT_SLOTH_RE = /^\[\[sloth:([A-Za-z?]{1,20})\]\]/;
+
+function appendSlothButton(parent, alpha) {
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'chatSlothLink';
+  btn.setAttribute('data-sloth-alpha', alpha);
+  btn.title = 'Open a Sloth drill for ' + alpha;
+  btn.textContent = alpha;
+  parent.appendChild(btn);
+}
+
+function renderChatText(parent, raw) {
+  var text = (raw === null || raw === undefined) ? '' : String(raw);
+  var i = 0;
+  while (i < text.length) {
+    var ch = text.charAt(i);
+    if (ch === '[') {
+      var slothMatch = CHAT_SLOTH_RE.exec(text.slice(i));
+      if (slothMatch) {
+        appendSlothButton(parent, slothMatch[1].toUpperCase());
+        i += slothMatch[0].length;
+        continue;
+      }
+    } else if (ch === '&') {
+      var entityMatch = CHAT_ENTITY_RE.exec(text.slice(i));
+      if (entityMatch) {
+        var cp = entityMatch[1] !== undefined
+          ? parseInt(entityMatch[1], 16)
+          : parseInt(entityMatch[2], 10);
+        if (cp >= 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF)) {
+          parent.appendChild(document.createTextNode(String.fromCodePoint(cp)));
+          i += entityMatch[0].length;
+          continue;
+        }
+      }
+    }
+    // Batch ordinary text up to the next possible matcher start.
+    var next = text.length;
+    var bracket = text.indexOf('[', i + 1);
+    var amp = text.indexOf('&', i + 1);
+    if (bracket !== -1 && bracket < next) { next = bracket; }
+    if (amp !== -1 && amp < next) { next = amp; }
+    parent.appendChild(document.createTextNode(text.slice(i, next)));
+    i = next;
+  }
+}
+
+$(document).on('click', 'button.chatSlothLink', function (e) {
+  e.preventDefault();
+  if (typeof initSloth === 'function') {
+    initSloth(this.getAttribute('data-sloth-alpha'));
+  }
+});
+
 function startChat () {
   if (!document.getElementById("pan_2")) {
     initChatGlobals();
@@ -224,7 +285,7 @@ function createPicCol (data, ident, pare){
   pic.src = data.photo;
     if (data.name=='Xerafin') {pic.className+=' chatPicBroadcastX';}
   chatDateUnder.className+=' chatDateUnder';
-  chatDateUnder.innerHTML = chatDate.getHours() + ':' + (chatDate.getMinutes() < 10 ? '0' : '') + chatDate.getMinutes();
+  chatDateUnder.textContent = chatDate.getHours() + ':' + (chatDate.getMinutes() < 10 ? '0' : '') + chatDate.getMinutes();
   chatDateUnder.title = chatDate.getHours() + ':' + (chatDate.getMinutes() < 10 ? '0' : '') + chatDate.getMinutes() + ':' + (chatDate.getSeconds() < 10 ? '0' : '') + chatDate.getSeconds();
   $(picWrap).append(pic,chatDateUnder);
   $(theCol).append(picWrap);
@@ -245,8 +306,8 @@ function createChatCol (data, ident, pare){
   if (data.chatUser==keycloak.tokenParsed.sub){nameDiv.className+=' chatTextNameMe';chatWrapper.style.cssFloat='left';}
   else {chatWrapper.style.cssFloat='right';}
   $(theCol).append(chatWrapper);
-  nameDiv.innerHTML=data.name;
-  chatDiv.innerHTML=data.chatText;
+  nameDiv.textContent = data.name == null ? '' : data.name;
+  renderChatText(chatDiv, data.chatText);
   $(chatWrapper).append(nameDiv,chatDiv);
 }
 
@@ -260,7 +321,7 @@ function createXeraCol (data, ident, pare){
   $("#"+pare).append(theCol);
 
   xeraBroadcast.className+=' chatXeraBroadcastInner Absolute-Center';
-  xeraBroadcast.innerHTML=data.chatText;
+  renderChatText(xeraBroadcast, data.chatText);
   $(xeraOuter).append(xeraBroadcast);
   $(theCol).append(xeraOuter);
 }
