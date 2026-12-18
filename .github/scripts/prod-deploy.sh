@@ -104,6 +104,60 @@ probe_spec() {
   esac
 }
 
+short_image_id() {
+  local id="${1#sha256:}"
+  printf '%s\n' "${id:0:12}"
+}
+
+# Remove local images not needed by any deployed unit or container, so old
+# version tags do not accumulate on the host. Images referenced by quadlet
+# files are kept even when no container is running (e.g. pull-only
+# lexicon-loader), and podman rmi without --force refuses to remove anything
+# still in use. Best-effort: a cleanup failure never fails a healthy deploy.
+prune_unused_images() {
+  local unit_file image id ref size
+  local -A keep=()
+  local -A refs_by_id=()
+  local -A size_by_id=()
+
+  for unit_file in "$UNIT_DIR"/*.container; do
+    [ -f "$unit_file" ] || continue
+    image=$(awk -F= '/^Image=/{print $2; exit}' "$unit_file")
+    [ -n "$image" ] || continue
+    if id=$(podman image inspect --format '{{.Id}}' "$image" 2>/dev/null); then
+      keep["$(short_image_id "$id")"]=1
+    fi
+  done
+
+  while read -r id; do
+    [ -n "$id" ] || continue
+    keep["$(short_image_id "$id")"]=1
+  done < <(podman ps -a --format '{{.ImageID}}' 2>/dev/null || true)
+
+  while IFS='|' read -r id ref size; do
+    [ -n "$id" ] || continue
+    if [ -z "${refs_by_id[$id]:-}" ]; then
+      refs_by_id["$id"]="$ref"
+      size_by_id["$id"]="$size"
+    else
+      refs_by_id["$id"]="${refs_by_id[$id]} $ref"
+    fi
+  done < <(podman images --format '{{.ID}}|{{.Repository}}:{{.Tag}}|{{.Size}}' 2>/dev/null || true)
+
+  for id in "${!refs_by_id[@]}"; do
+    if [ -n "${keep[$id]:-}" ]; then
+      continue
+    fi
+    for ref in ${refs_by_id[$id]}; do
+      if [ "$ref" = "<none>:<none>" ]; then
+        ref="$id"
+      fi
+      echo "Removing old image $ref (${size_by_id[$id]})"
+      run podman rmi "$ref" || echo "WARNING: failed to remove image $ref" >&2
+    done
+  done
+}
+
 echo "Changed images: ${CHANGED:-<none>}"
 echo "Config changed: $CONFIG_CHANGED"
 echo "Dry run: $DRY_RUN"
@@ -134,6 +188,7 @@ if [ "${#CHANGED_UNITS[@]}" -eq 0 ]; then
   if [ "$DRY_RUN" != "1" ]; then
     probe_http "$SITE_HOST" "/" "200" || fail "site did not respond after daemon-reload"
   fi
+  prune_unused_images
   echo "Deploy OK (config-only)"
   exit 0
 fi
@@ -187,11 +242,13 @@ if [ "${#ORDERED_UNITS[@]}" -eq 0 ]; then
   if [ "$DRY_RUN" != "1" ]; then
     probe_http "$SITE_HOST" "/" "200" || fail "site probe failed after pull-only deploy"
   fi
+  prune_unused_images
   echo "Deploy OK (pull-only)"
   exit 0
 fi
 
 if [ "$DRY_RUN" = "1" ]; then
+  prune_unused_images
   echo "[dry-run] skipping health checks"
   exit 0
 fi
@@ -215,4 +272,5 @@ for c in "${ORDERED_UNITS[@]}"; do
   fi
 done
 
+prune_unused_images
 echo "Deploy OK: ${ORDERED_UNITS[*]}"
