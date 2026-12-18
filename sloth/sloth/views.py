@@ -305,7 +305,7 @@ def complete_game():
         return jsonify({'error': 'Active game not found or unauthorized'}), 404
       chat_sent = False
       if completed['correct'] >= 50 and isTopScore(token, completed['alphagram'], completed['lex']):
-        chat_sent = _submit_record_chat(g.uuid, completed['alphagram'], completed['lex'],
+        chat_sent = _submit_record_chat(g.uuid, completed['alphagram'],
                                         completed['correct'], completed['accuracy'])
       return jsonify({'status': 'game_completed', 'chat_sent': chat_sent,
                       'time_taken': completed['time_taken']})
@@ -343,7 +343,7 @@ def complete_game():
 
     chat_sent = False
     if correct >= 50 and isTopScore(token, active_game['alphagram'], active_game['lex']):
-      chat_sent = _submit_record_chat(g.uuid, active_game['alphagram'], active_game['lex'],
+      chat_sent = _submit_record_chat(g.uuid, active_game['alphagram'],
                                       correct, accuracy)
 
     return jsonify({
@@ -359,7 +359,7 @@ def complete_game():
     g.con.rollback()
     return jsonify({'error': 'Internal server error'}), 500
 
-def _submit_record_chat(userid, alpha, lex, correct, accuracy):
+def _submit_record_chat(userid, alpha, correct, accuracy):
   '''
   Announce a new record in Subword Sloth in chat.
   Returns True if the chat message was submitted, False if it failed.
@@ -369,11 +369,12 @@ def _submit_record_chat(userid, alpha, lex, correct, accuracy):
     user_info = getUserAttributes([userid])
     username = user_info[0].get('name', 'A player')
 
-    # Build chat message
+    # Build chat message. The chat front end turns [[sloth:ALPHA]] into a
+    # button that starts a drill for the viewer's own lexicon.
     if correct >= 100 and accuracy >= 100:
-      message = f"{username} has set a new record in Subword Sloth for {alpha} with a perfect score! <a href='#' onclick='initSloth(\"{alpha}\",\"{lex}\")'>Click here</a> to try it yourself!"
+      message = f"{username} has set a new record in Subword Sloth with a perfect score! Try [[sloth:{alpha}]] yourself!"
     else:
-      message = f"{username} has set a new record in Subword Sloth for {alpha}. <a href='#' onclick='initSloth(\"{alpha}\",\"{lex}\")'>Click here</a> to try it yourself!"
+      message = f"{username} has set a new record in Subword Sloth! Try [[sloth:{alpha}]] yourself!"
 
     # Call chat service
     chat_response = xu.check401(requests.post(

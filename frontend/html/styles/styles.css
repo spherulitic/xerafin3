@@ -679,6 +679,18 @@ min-width:100% !important;
 	}
 
 .chatPicBroadcastX {background-color:rgba(128,164,48,0.95) !important;}
+button.chatSlothLink {
+	display:inline;
+	padding:0;
+	margin:0;
+	border:0;
+	background:none;
+	font:inherit;
+	color:inherit;
+	text-decoration:underline;
+	cursor:pointer;
+	vertical-align:baseline;
+}
 .linkNote {border:1px solid #333;width:100%;font-size:0.8em;color:rgba(220,220,206,0.8);font-family:'Montserrat',sans-serif;}
 .chatXeraBroadcastInner {
 	padding-left:5px;padding-right:5px;

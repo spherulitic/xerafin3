@@ -4,9 +4,11 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -204,6 +206,20 @@ func (h *Handler) getChats(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// tagLikeChatText matches an HTML/XML tag opener: '<' followed by a letter,
+// '/', '!' or '?'. It deliberately allows '<3' and 'a < b'.
+var tagLikeChatText = regexp.MustCompile(`<(?:[A-Za-z/!?])`)
+
+// validateChatText rejects tag-like markup in a submitted message. Rendering
+// never interprets HTML (the client treats chat text as text), so this is
+// defence in depth that keeps new rows clean.
+func validateChatText(text string) error {
+	if tagLikeChatText.MatchString(text) {
+		return errors.New("chat message may not contain HTML")
+	}
+	return nil
+}
+
 // submitChat writes a new chat to the database and spools it to all active users
 func (h *Handler) submitChat(w http.ResponseWriter, r *http.Request) {
 	uuid := r.Context().Value(auth.ContextKeyUUID).(string)
@@ -219,6 +235,12 @@ func (h *Handler) submitChat(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+
+	if err := validateChatText(params.ChatText); err != nil {
+		slog.Warn("submitChat rejected markup", "userid", uuid)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 
