@@ -64,6 +64,38 @@ test('each rack gets its own container id and sizes against its own container', 
   }
 });
 
+test('a resize before the first render keeps the current question', async function () {
+  w.document.body.innerHTML = '<div id="slothParent"><div id="slothAlpha"></div></div>';
+  const alphaParent = w.document.getElementById('slothAlpha');
+  let width = 0;
+  const originalWidth = w.$.fn.width;
+  const originalSortable = w.$.fn.sortable;
+  w.$.fn.width = function () {
+    if (!this.length) return 0;
+    const el = this[0];
+    if (el === alphaParent || el.classList.contains('quizAlphaSuper')) return width;
+    if (el.classList.contains('quizAlphaLeft')) return 10;
+    return 0;
+  };
+  w.$.fn.sortable = function (arg) { return arg === 'toArray' ? [] : this; };
+  try {
+    const rack = new w.QRack({ id: 'SRack', pare: 'slothAlpha' });
+    rack.show();
+    // The rack is hidden when newWord runs, so its first layout is deferred.
+    rack.newWord({ alpha: 'AAIINR', solutions: ['AAIINR'], display: 0 });
+    assert.strictEqual(rack.rack.alpha, undefined);
+    // Showing the game region fires the observer before that deferred layout.
+    width = 400;
+    rack.resizeFunction();
+    await new Promise(function (resolve) { setTimeout(resolve, 150); });
+    assert.strictEqual(rack.rack.alpha, 'AAIINR');
+    assert.strictEqual(rack.rack.tiles.length, 6);
+  } finally {
+    w.$.fn.width = originalWidth;
+    w.$.fn.sortable = originalSortable;
+  }
+});
+
 test('a width change in the rack parent triggers a resize', function () {
   let callback = null;
   let observedParent = null;
