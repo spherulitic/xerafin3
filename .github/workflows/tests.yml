@@ -23,6 +23,7 @@ jobs:
     outputs:
       services: ${{ steps.list.outputs.services }}
       frontend: ${{ steps.list.outputs.frontend }}
+      chat: ${{ steps.list.outputs.chat }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -42,14 +43,16 @@ jobs:
               | jq -c -e 'if type == "array" then . else error("services must be a JSON array") end')
           else
             # Every top-level dir with a tests/ directory is a pytest suite.
-            # frontend/js-tests does not match that glob, so add it here.
+            # frontend/js-tests and chat's Go tests do not match that glob, so
+            # add them here.
             SUITES=$(git ls-files | grep -oE '^[^/]+/tests/' | cut -d/ -f1 | sort -u \
-              | jq -R . | jq -s -c '. + ["frontend"] | unique')
+              | jq -R . | jq -s -c '. + ["frontend", "chat"] | unique')
           fi
           echo "Suites: $SUITES"
-          # frontend runs in its own job; everything else in the pytest matrix.
-          echo "services=$(jq -c '[.[] | select(. != "frontend")]' <<< "$SUITES")" >> "$GITHUB_OUTPUT"
+          # frontend and chat run in their own jobs; everything else in the pytest matrix.
+          echo "services=$(jq -c '[.[] | select(. != "frontend" and . != "chat")]' <<< "$SUITES")" >> "$GITHUB_OUTPUT"
           echo "frontend=$(jq -r 'index("frontend") != null' <<< "$SUITES")" >> "$GITHUB_OUTPUT"
+          echo "chat=$(jq -r 'index("chat") != null' <<< "$SUITES")" >> "$GITHUB_OUTPUT"
 
   test:
     needs: detect
@@ -100,6 +103,24 @@ jobs:
         working-directory: frontend/js-tests
         run: npm test
 
+  chat-go:
+    needs: detect
+    if: needs.detect.outputs.chat == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: chat/go.mod
+          cache-dependency-path: chat/go.sum
+
+      - name: Run chat Go tests
+        working-directory: chat
+        run: go test ./...
+
   # The single stable check name for branch protection: the matrix job names
   # change whenever a service gains a tests/ directory, this one does not.
   tests-required:
@@ -107,6 +128,7 @@ jobs:
       - detect
       - test
       - frontend-js
+      - chat-go
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -116,7 +138,8 @@ jobs:
           echo "detect: ${{ needs.detect.result }}"
           echo "test: ${{ needs.test.result }}"
           echo "frontend-js: ${{ needs.frontend-js.result }}"
-          for result in "${{ needs.detect.result }}" "${{ needs.test.result }}" "${{ needs.frontend-js.result }}"; do
+          echo "chat-go: ${{ needs.chat-go.result }}"
+          for result in "${{ needs.detect.result }}" "${{ needs.test.result }}" "${{ needs.frontend-js.result }}" "${{ needs.chat-go.result }}"; do
             case "$result" in
               success|skipped) ;;
               *)

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const chatDir = "/app/chat-data"
+var chatDir = "/app/chat-data"
 
 // Reset creates or truncates the user's spool file.
 // Called by getChatsInit to start a fresh session.
@@ -39,33 +39,40 @@ func EnsureExists(uuid string) error {
 // Returns the lines read and the updated row counter.
 // Use the polling version (no fsnotify) which works reliably with containers
 func LongPoll(uuid string, lastRow int, maxWait time.Duration) ([]string, int, error) {
-    path := filepath.Join(chatDir, fmt.Sprintf("%s.chat", uuid))
-    deadline := time.Now().Add(maxWait)
-    var lines []string
+	path := filepath.Join(chatDir, fmt.Sprintf("%s.chat", uuid))
+	deadline := time.Now().Add(maxWait)
+	var lines []string
 
-    for time.Now().Before(deadline) {
-        f, err := os.Open(path)
-        if err != nil {
-            return nil, lastRow, err
-        }
+	for time.Now().Before(deadline) {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, lastRow, err
+		}
 
-        scanner := bufio.NewScanner(f)
-        lineCounter := 0
-        for lineCounter < lastRow && scanner.Scan() {
-            lineCounter++
-        }
-        for scanner.Scan() {
-            lines = append(lines, scanner.Text())
-            lastRow++
-        }
-        f.Close()
+		scanner := bufio.NewScanner(f)
+		lineCounter := 0
+		for lineCounter < lastRow && scanner.Scan() {
+			lineCounter++
+		}
+		for scanner.Scan() {
+			lines = append(lines, scanner.Text())
+			lastRow++
+		}
+		f.Close()
 
-        if len(lines) > 0 {
-            return lines, lastRow, nil
-        }
-        time.Sleep(1 * time.Second)
-    }
-    return lines, lastRow, nil
+		if len(lines) > 0 {
+			return lines, lastRow, nil
+		}
+		// Poll every second, but do not overshoot the deadline.
+		sleep := time.Until(deadline)
+		if sleep > time.Second {
+			sleep = time.Second
+		}
+		if sleep > 0 {
+			time.Sleep(sleep)
+		}
+	}
+	return lines, lastRow, nil
 }
 
 // AppendToUsers writes chat lines to the spool files of all active users
