@@ -129,7 +129,7 @@ AlphaDisplay.prototype = {
 };
 
 function AlphaDisplay(data){
-	this.maxTileSize = data.maxTileSize || 40;
+	this.maxTileSize = data.maxTileSize || 39;
 	// Tile.build() adds 1px margin on each side of every tile.
 	this.tileSpacing = data.tileSpacing || 2;
 	if (typeof data.space!=='undefined') {this.space = data.space;}

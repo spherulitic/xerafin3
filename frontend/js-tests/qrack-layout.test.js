@@ -12,15 +12,19 @@ beforeEach(function () {
   delete w.ResizeObserver;
 });
 
-test('max-size tile cap reserves both tile margins', function () {
-  const display = new w.AlphaDisplay({ display: 0, maxTileSize: 40 });
-  display.newAlpha('ABCDEFGH', 8 * 43, 0);
-  assert.strictEqual(display.tileSize, 40);
-  assert.strictEqual(display.space, 8 * (40 + 2));
+test('max-size tile cap is 39px and reserves both tile margins', function () {
+  const display = new w.AlphaDisplay({ display: 0 });
+  display.newAlpha('ABCDEFGH', 8 * 42, 0);
+  assert.strictEqual(display.tileSize, 39);
+  assert.strictEqual(display.space, 8 * (39 + 2));
   const tile = display.tiles[0].output();
-  assert.strictEqual(tile.style.width, '40px');
+  assert.strictEqual(tile.style.width, '39px');
   assert.strictEqual(tile.style.marginLeft, '1px');
   assert.strictEqual(tile.style.marginRight, '1px');
+
+  const rack = new w.QRack({ id: 'QRack', pare: 'QRackParent' });
+  assert.strictEqual(rack.maxTileSize, 39);
+  assert.strictEqual(rack.rack.maxTileSize, 39);
 });
 
 test('shrinking hooks does not shrink the tile rack by the hook font size', function () {

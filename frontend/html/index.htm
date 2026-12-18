@@ -11,7 +11,7 @@
   <script src="https://ajax.googleapis.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js"></script>
   <script async src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui-touch-punch/0.2.3/jquery.ui.touch-punch.min.js"></script>
   <script src="https://ko-fi.com/widgets/widget_2.js"></script>
-  <script src="js/core.xScripts.js?v=20261216"></script>
+  <script src="js/core.xScripts.js?v=20261217"></script>
   <!-- Bootstrap code -->
   <link rel="stylesheet" href="vendor/bootstrap/css/bootstrap.css">
   <link rel="stylesheet" href="vendor/bootstrap/css/bootstrap-theme.min.css">
@@ -23,8 +23,8 @@
   <link href="styles/paginStyles.css?v=1" rel="stylesheet" type="text/css" />
   <link href="styles/prefs.css?v=1" rel="stylesheet" type="text/css" />
   <link href="styles/overview.css?v=1" rel="stylesheet" type="text/css" />
-  <script src="js/proto.js?v=20261216"></script>
-  <script src="js/util.general.js?v=20261216"></script>
+  <script src="js/proto.js?v=20261217"></script>
+  <script src="js/util.general.js?v=20261217"></script>
 <script>
 // Run this BEFORE initKeycloak
 function clearOIDCState() {
@@ -209,13 +209,32 @@ async function getUnloggedStats() {
 <!------------------------------------------------------------------------------------------------------------->
     //var screenOrientation = ($(window).width() > $(window).height())? 90 : 0;
     $.ajaxSetup({cache: false});
-    if (!isMobile()) {$(window).resize(debounce(function(event){onResize();},200))}
-    else {$(window).resize(debounce(function(event){switch_areas();},200))};
+    var lastResizeWidth = window.innerWidth || $(window).width();
+    function windowWidthChanged(){
+      var width = window.innerWidth || $(window).width();
+      if (width === lastResizeWidth) {return false;}
+      lastResizeWidth = width;
+      return true;
+    }
+    function handleWindowResize(){
+      if (!windowWidthChanged()) {return;}
+      if (isMobile()) {switch_areas();}
+      else {onResize();}
+    }
+    $(window).resize(debounce(handleWindowResize,200));
+<!------------------------------------------------------------------------------------------------------------->
+    function ensureBefore(firstSelector, secondSelector){
+      let first = $(firstSelector);
+      let second = $(secondSelector);
+      if (first.length && second.length && second.prev()[0] !== first[0]) {
+        second.before(first);
+      }
+    }
 <!------------------------------------------------------------------------------------------------------------->
     function switch_areas(){
       $('#mainLayer').ready(function (){
         if ($( window ).width()>=991 && ($('#mainLayer').length>0)){
-          $( "#leftArea" ).before( $("#middleArea" ) );
+          ensureBefore('#middleArea', '#leftArea');
           var y=$(window).height()-$('#mainLayer').offset().top-50;
           var cols=["#leftArea","#middleArea","#rightArea"];
           for (var z=0;z<3;z++){
@@ -224,7 +243,7 @@ async function getUnloggedStats() {
           }
         }
         else {
-          $( "#middleArea" ).before( $("#leftArea" ) );
+          ensureBefore('#leftArea', '#middleArea');
           var cols=["#leftArea","#middleArea","#rightArea"];
           for (var z=0;z<3;z++){
             $(cols[z]).css('min-height',15);
@@ -234,7 +253,7 @@ async function getUnloggedStats() {
       });
       $('#homeLayer').ready(function (){
         if ($( window ).width()>=991 && $('#homeLayer').length>0){
-          $( "#leftAreaHome" ).before( $("#middleAreaHome" ) );
+          ensureBefore('#middleAreaHome', '#leftAreaHome');
           let y=$(window).height()-$('#homeLayer').offset().top-50;
           let cols=["#leftAreaHome","#middleAreaHome","#rightAreaHome"];
           for (let z=0;z<3;z++){
@@ -243,7 +262,7 @@ async function getUnloggedStats() {
           }
         }
         else {
-          $( "#middleAreaHome" ).before( $("#leftAreaHome" ) );
+          ensureBefore('#leftAreaHome', '#middleAreaHome');
           let cols=["#leftAreaHome","#middleAreaHome","#rightAreaHome"];
           for (let z=0;z<3;z++){
             $(cols[z]).css('min-height',15);
