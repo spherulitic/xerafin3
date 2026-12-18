@@ -38,6 +38,32 @@ test('shrinking hooks does not shrink the tile rack by the hook font size', func
   assert.strictEqual(layout.rackSize, 336);
 });
 
+test('each rack gets its own container id and sizes against its own container', function () {
+  w.document.body.innerHTML = '<div id="quizParent"></div><div id="slothParent"></div>';
+  const quizRack = new w.QRack({ id: 'QRack', pare: 'quizParent' });
+  const slothRack = new w.QRack({ id: 'SRack', pare: 'slothParent' });
+  quizRack.show();
+  slothRack.show();
+
+  assert.strictEqual(quizRack.container.id, 'QRackContainer');
+  assert.strictEqual(slothRack.container.id, 'SRackContainer');
+  assert.strictEqual(w.document.querySelectorAll('#QRackContainer').length, 1);
+
+  const originalWidth = w.$.fn.width;
+  w.$.fn.width = function () {
+    return this[0] === slothRack.container ? 500 : 0;
+  };
+  try {
+    slothRack.alpha = 'AAIINR';
+    slothRack.hookMax = { value: 40 };
+    slothRack.hookMin = { value: 25 };
+    slothRack.calcWidthsTwo();
+    assert.strictEqual(slothRack.availableWidth, 480);
+  } finally {
+    w.$.fn.width = originalWidth;
+  }
+});
+
 test('a width change in the rack parent triggers a resize', function () {
   let callback = null;
   let observedParent = null;

@@ -542,7 +542,7 @@ serverWriteComplete: function() {
     if (!isMobile()) {$(this.gameRegion).append(slothUI.childUI['SInputs'].output());}
     $(this.gameRegion).append(slothUI.childUI['STools'].output());
     $(this.gameRegion).hide();
-    $('#QRackContainer').addClass('slothAlphaContainer');
+    $(slothUI.childUI['SRack'].output()).addClass('slothAlphaContainer');
 
   },
   populateStats: function(){

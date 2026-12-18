@@ -24,7 +24,7 @@ QRack.prototype = {
 		this.container = document.createElement('div');
 		$(this.container).addClass('quizAlphaSuper noselect');
 		$(this.container).css({'width':'95%'});
-		this.container.id = 'QRackContainer';
+		this.container.id = this.id + 'Container';
 		this.leftHook = document.createElement('div');
 		$(this.leftHook).addClass('quizAlphaLeft');
 		this.rightHook = document.createElement('div');
@@ -163,7 +163,7 @@ QRack.prototype = {
 			return {'rackSize':this.rackSize,'hookWidth':this.hookWidth,'hookSize':this.hookSize};
 	},
 	calcWidthsTwo: function(){
-			this.availableWidth = $('#'+this.container.id).width() - 20;
+			this.availableWidth = $(this.container).width() - 20;
 			let preferredRackSize = (this.display===0) ? this.alpha.length*(this.maxTileSize+this.tileSpacing) : this.getHookWidth(this.alpha,this.maxTileSize);
 			let layout = this.chooseLayout(this.availableWidth, preferredRackSize);
 			this.rackSize = layout.rackSize;
@@ -225,6 +225,7 @@ QRack.prototype = {
 	}
 }
 function QRack(data){
+	this.id = data.id || 'QRack';
 	this.pare = data.pare;
 	this.solutions = {};
 	this.display = Number(localStorage.gAlphaDisplay);
