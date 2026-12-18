@@ -83,9 +83,10 @@ QInfo.prototype = {
   },
   checkQuestion: function(){
     $(this.cbContent).find('td').eq(0).html(localStorage.qQCounter);
-    let a = (typeof this.data.cardbox!=='undefined'? this.data.cardbox : '-');
+    let blank = isBlankAlpha(this.data.alpha);
+    let a = blank ? '' : (typeof this.data.cardbox!=='undefined'? this.data.cardbox : '-');
     $(this.cbContent).find('td').eq(1).html(a);
-    a = (typeof this.data.nextScheduled !== 'undefined' ? this.convertToDate(new Date(this.data.nextScheduled*1000)) : 'Not In Cardbox');
+    a = blank ? '' : (typeof this.data.nextScheduled !== 'undefined' ? this.convertToDate(new Date(this.data.nextScheduled*1000)) : 'Not In Cardbox');
     $(this.cbContent).find('td').eq(2).html(a);
     $(this.cbContent).find('td').eq(3).html(localStorage.qQAlpha);
     let z = (100*Number(localStorage.qQCorrect))/Number(localStorage.qQCounter);
