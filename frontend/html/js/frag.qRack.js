@@ -29,7 +29,7 @@ QRack.prototype = {
 		$(this.leftHook).addClass('quizAlphaLeft');
 		this.rightHook = document.createElement('div');
 		$(this.rightHook).addClass('quizAlphaRight');
-		this.rack = new AlphaDisplay({'display':this.display,'tilePrefix':'qTile','tileValues':this.tileValues});
+		this.rack = new AlphaDisplay({'display':this.display,'tilePrefix':'qTile','tileValues':this.tileValues,'maxTileSize':this.maxTileSize});
 	},
 	getHookWidth: function(hook,fontSize){
 		let testDiv = document.createElement('div');
@@ -164,7 +164,7 @@ QRack.prototype = {
 	},
 	calcWidthsTwo: function(){
 			this.availableWidth = $('#'+this.container.id).width() - 20;
-			let preferredRackSize = (this.display===0) ? this.alpha.length*(this.maxTileSize+this.tileSpacing) : this.getHookWidth(this.alpha,40);
+			let preferredRackSize = (this.display===0) ? this.alpha.length*(this.maxTileSize+this.tileSpacing) : this.getHookWidth(this.alpha,this.maxTileSize);
 			let layout = this.chooseLayout(this.availableWidth, preferredRackSize);
 			this.rackSize = layout.rackSize;
 			this.hookWidth = layout.hookWidth;
@@ -230,7 +230,7 @@ function QRack(data){
 	this.display = Number(localStorage.gAlphaDisplay);
 	this.tileValues = Number(localStorage.gTileDisplay);
 	this.initialized = false;
-	this.maxTileSize = 40;
+	this.maxTileSize = 39;
 	// Tile.build() adds 1px margin on each side of every tile.
 	this.tileSpacing = 2;
 	this.maxHookSize = 24;
