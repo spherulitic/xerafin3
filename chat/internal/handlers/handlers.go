@@ -20,6 +20,13 @@ type Handler struct {
 	db *db.DB
 }
 
+// Login-service calls are package-level hooks so tests can inject fakes.
+// Production code uses the real implementations below.
+var (
+	fetchUserInfoFn      = fetchUserInfo
+	fetchLoggedInUsersFn = fetchLoggedInUsers
+)
+
 // ChatMessage is the outbound representation of a chat row
 type ChatMessage struct {
 	ChatDate int64   `json:"chatDate"`
@@ -103,7 +110,7 @@ func (h *Handler) getChatsInit(w http.ResponseWriter, r *http.Request) {
 		userIDs = append(userIDs, c.UserID)
 	}
 
-	userInfoMap, err := fetchUserInfo("http://login:5000/getUserNamesAndPhotos", userIDs, headers)
+	userInfoMap, err := fetchUserInfoFn("http://login:5000/getUserNamesAndPhotos", userIDs, headers)
 	if err != nil {
 		slog.Info("failed to fetch user info", "err", err)
 		// Non-fatal — we continue with nil photo/name
@@ -120,27 +127,7 @@ func (h *Handler) getChatsInit(w http.ResponseWriter, r *http.Request) {
 			Expire:   false,
 		}
 		if info != nil {
-			// Handle photo which can be string or []string from Keycloak
-			if info.Photo != nil {
-				var photoStr string
-				switch v := info.Photo.(type) {
-				case string:
-					photoStr = v
-				case []interface{}:
-					if len(v) > 0 {
-						if s, ok := v[0].(string); ok {
-							photoStr = s
-						}
-					}
-				case []string:
-					if len(v) > 0 {
-						photoStr = v[0]
-					}
-				}
-				if photoStr != "" {
-					msg.Photo = &photoStr
-				}
-			}
+			msg.Photo = normalizePhoto(info.Photo)
 			msg.Name = info.Name
 		}
 		result = append(result, msg)
@@ -198,13 +185,13 @@ func (h *Handler) getChats(w http.ResponseWriter, r *http.Request) {
 		msg, err := parseSpoolLine(line, headers)
 		if err != nil {
 			slog.Error("failed to parse spool line", "line", line, "err", err)
-                        // Check if error is due to token expiration
-                        if strings.Contains(err.Error(), "unauthorized") || strings.Contains(err.Error(), "401") {
-                            writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "token may have expired"})
-                        } else {
-                            writeJSON(w, http.StatusInternalServerError, map[string]string{"error":err.Error()})
-                        }
-                        return
+			// Check if error is due to token expiration
+			if strings.Contains(err.Error(), "unauthorized") || strings.Contains(err.Error(), "401") {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "token may have expired"})
+			} else {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			}
+			return
 		}
 		result = append(result, msg)
 	}
@@ -288,7 +275,7 @@ func (h *Handler) submitChat(w http.ResponseWriter, r *http.Request) {
 	spoolLines = append(spoolLines, fmt.Sprintf("%s,%d,%s", userID, chatTime, params.ChatText))
 
 	// Fetch all currently logged-in users to spool the message to them
-	loggedInUsers, err := fetchLoggedInUsers("http://login:5000/getLoggedInUsers", headers)
+	loggedInUsers, err := fetchLoggedInUsersFn("http://login:5000/getLoggedInUsers", headers)
 	if err != nil {
 		slog.Warn("failed to fetch logged in users", "err", err)
 		// Non-fatal — we still return success
@@ -309,25 +296,25 @@ func (h *Handler) submitChat(w http.ResponseWriter, r *http.Request) {
 // parseSpoolLine parses a CSV spool line and enriches it with user info
 // Spool line format: "userid,timestampMs,message text"
 func parseSpoolLine(line string, headers map[string]string) (ChatMessage, error) {
-    parts := strings.SplitN(line, ",", 3)
-    if len(parts) < 3 {
-        return ChatMessage{}, fmt.Errorf("malformed spool line: %q", line)
-    }
+	parts := strings.SplitN(line, ",", 3)
+	if len(parts) < 3 {
+		return ChatMessage{}, fmt.Errorf("malformed spool line: %q", line)
+	}
 
-    userID := parts[0]
-    message := strings.TrimSpace(parts[2])
-    expire := message == ""
+	userID := parts[0]
+	message := strings.TrimSpace(parts[2])
+	expire := message == ""
 
-    var ts int64
-    fmt.Sscanf(parts[1], "%d", &ts)
+	var ts int64
+	fmt.Sscanf(parts[1], "%d", &ts)
 
-    // Fetch user info for this single user
-    infoMap, err := fetchUserInfo("http://login:5000/getUserNamesAndPhotos", []string{userID}, headers)
-    if err != nil {
-        slog.Info("parseSpoolLine: failed to fetch user info (token may be expired)", "userID", userID, "err", err)
-        // Return the error so getChats knows something went wrong
-        return ChatMessage{}, fmt.Errorf("failed to fetch user info for %s: %w", userID, err)
-    }
+	// Fetch user info for this single user
+	infoMap, err := fetchUserInfoFn("http://login:5000/getUserNamesAndPhotos", []string{userID}, headers)
+	if err != nil {
+		slog.Info("parseSpoolLine: failed to fetch user info (token may be expired)", "userID", userID, "err", err)
+		// Return the error so getChats knows something went wrong
+		return ChatMessage{}, fmt.Errorf("failed to fetch user info for %s: %w", userID, err)
+	}
 
 	msg := ChatMessage{
 		ChatDate: ts,
@@ -336,31 +323,9 @@ func parseSpoolLine(line string, headers map[string]string) (ChatMessage, error)
 		Expire:   expire,
 	}
 
-	if err == nil {
-		if info, ok := infoMap[userID]; ok {
-			// Handle photo which can be string or []string from Keycloak
-			if info.Photo != nil {
-				var photoStr string
-				switch v := info.Photo.(type) {
-				case string:
-					photoStr = v
-				case []interface{}:
-					if len(v) > 0 {
-						if s, ok := v[0].(string); ok {
-							photoStr = s
-						}
-					}
-				case []string:
-					if len(v) > 0 {
-						photoStr = v[0]
-					}
-				}
-				if photoStr != "" {
-					msg.Photo = &photoStr
-				}
-			}
-			msg.Name = info.Name
-		}
+	if info, ok := infoMap[userID]; ok {
+		msg.Photo = normalizePhoto(info.Photo)
+		msg.Name = info.Name
 	}
 
 	// Fallback values match the original Python defaults
@@ -376,50 +341,78 @@ func parseSpoolLine(line string, headers map[string]string) (ChatMessage, error)
 	return msg, nil
 }
 
+// normalizePhoto extracts the first photo string from the forms the login
+// service can return (string, []string, or []interface{} from JSON arrays).
+// Returns nil when no usable photo string is present.
+func normalizePhoto(photo interface{}) *string {
+	if photo == nil {
+		return nil
+	}
+	var photoStr string
+	switch v := photo.(type) {
+	case string:
+		photoStr = v
+	case []interface{}:
+		if len(v) > 0 {
+			if s, ok := v[0].(string); ok {
+				photoStr = s
+			}
+		}
+	case []string:
+		if len(v) > 0 {
+			photoStr = v[0]
+		}
+	}
+	if photoStr == "" {
+		return nil
+	}
+	return &photoStr
+}
+
 // fetchUserInfo calls the login service to get names and photos for a list of userIDs.
 // Returns a map keyed by userid for O(1) lookup.
 func fetchUserInfo(url string, userIDs []string, headers map[string]string) (map[string]*UserInfo, error) {
-    body, _ := json.Marshal(map[string]any{"userList": userIDs})
-    req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(string(body)))
-    if err != nil {
-        slog.Error("fetchUserInfo: failed to create request", "url", url, "err", err)
-        return nil, err
-    }
-    for k, v := range headers {
-        req.Header.Set(k, v)
-    }
-    req.Header.Set("Content-Type", "application/json")
+	body, _ := json.Marshal(map[string]any{"userList": userIDs})
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(string(body)))
+	if err != nil {
+		slog.Error("fetchUserInfo: failed to create request", "url", url, "err", err)
+		return nil, err
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	req.Header.Set("Content-Type", "application/json")
 
-    resp, err := http.DefaultClient.Do(req)
-    if err != nil {
-        slog.Error("fetchUserInfo: HTTP request failed", "url", url, "err", err)
-        return nil, err
-    }
-    defer resp.Body.Close()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		slog.Error("fetchUserInfo: HTTP request failed", "url", url, "err", err)
+		return nil, err
+	}
+	defer resp.Body.Close()
 
-    // Log the status code
-    slog.Debug("fetchUserInfo response", "status", resp.StatusCode, "url", url)
+	// Log the status code
+	slog.Debug("fetchUserInfo response", "status", resp.StatusCode, "url", url)
 
-    if resp.StatusCode != http.StatusOK {
-        if resp.StatusCode == http.StatusUnauthorized {
-            slog.Info("fetchUserInfo: login service returned 401 (token likely expired)", "url", url)
-            return nil, fmt.Errorf("unauthorized: token may have expired")
-        }
-        slog.Error("fetchUserInfo: non-200 response", "status", resp.StatusCode, "url", url)
-        return nil, fmt.Errorf("login service returned %d", resp.StatusCode)
-    }
+	if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode == http.StatusUnauthorized {
+			slog.Info("fetchUserInfo: login service returned 401 (token likely expired)", "url", url)
+			return nil, fmt.Errorf("unauthorized: token may have expired")
+		}
+		slog.Error("fetchUserInfo: non-200 response", "status", resp.StatusCode, "url", url)
+		return nil, fmt.Errorf("login service returned %d", resp.StatusCode)
+	}
 
-    var users []UserInfo
-    if err := json.NewDecoder(resp.Body).Decode(&users); err != nil {
-        slog.Error("fetchUserInfo: failed to decode response", "err", err)
-        return nil, err
-    }
+	var users []UserInfo
+	if err := json.NewDecoder(resp.Body).Decode(&users); err != nil {
+		slog.Error("fetchUserInfo: failed to decode response", "err", err)
+		return nil, err
+	}
 
-    result := make(map[string]*UserInfo, len(users))
-    for i := range users {
-        result[users[i].UserID] = &users[i]
-    }
-    return result, nil
+	result := make(map[string]*UserInfo, len(users))
+	for i := range users {
+		result[users[i].UserID] = &users[i]
+	}
+	return result, nil
 }
 
 // fetchLoggedInUsers calls the login service and returns a slice of active userIDs

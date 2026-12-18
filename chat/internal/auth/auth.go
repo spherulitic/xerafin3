@@ -32,6 +32,13 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
+// Default retry configuration for fetching the Keycloak public key.
+const (
+	defaultMaxRetries = 10
+	defaultBaseDelay  = 1 * time.Second
+	defaultMaxDelay   = 30 * time.Second
+)
+
 // Middleware holds the configuration and cached public key for JWT verification
 type Middleware struct {
 	keycloakURL string
@@ -39,6 +46,13 @@ type Middleware struct {
 	publicKey   string
 	once        sync.Once // ensures the public key is only fetched once
 	fetchErr    error
+
+	// Test seams. Production code leaves these at their defaults.
+	client     *http.Client
+	maxRetries int
+	baseDelay  time.Duration
+	maxDelay   time.Duration
+	sleepFn    func(time.Duration)
 }
 
 // NewMiddleware creates a new auth middleware instance
@@ -46,6 +60,11 @@ func NewMiddleware(keycloakURL, audience string) *Middleware {
 	return &Middleware{
 		keycloakURL: keycloakURL,
 		audience:    audience,
+		client:      http.DefaultClient,
+		maxRetries:  defaultMaxRetries,
+		baseDelay:   defaultBaseDelay,
+		maxDelay:    defaultMaxDelay,
+		sleepFn:     time.Sleep,
 	}
 }
 
@@ -53,8 +72,22 @@ func NewMiddleware(keycloakURL, audience string) *Middleware {
 // Implements retry logic with exponential backoff for startup resilience.
 func (m *Middleware) getPublicKey() (string, error) {
 	m.once.Do(func() {
-		maxRetries := 10
-		baseDelay := 1 * time.Second
+		maxRetries := m.maxRetries
+		if maxRetries <= 0 {
+			maxRetries = defaultMaxRetries
+		}
+		baseDelay := m.baseDelay
+		if baseDelay <= 0 {
+			baseDelay = defaultBaseDelay
+		}
+		maxDelay := m.maxDelay
+		if maxDelay <= 0 {
+			maxDelay = defaultMaxDelay
+		}
+		sleep := m.sleepFn
+		if sleep == nil {
+			sleep = time.Sleep
+		}
 
 		for attempt := 0; attempt < maxRetries; attempt++ {
 			// Attempt to fetch the public key
@@ -66,8 +99,8 @@ func (m *Middleware) getPublicKey() (string, error) {
 
 			// Calculate exponential backoff (1s, 2s, 4s, 8s, ... up to 30s max)
 			delay := baseDelay * time.Duration(1<<attempt) // 2^attempt
-			if delay > 30*time.Second {
-				delay = 30 * time.Second
+			if delay > maxDelay {
+				delay = maxDelay
 			}
 
 			if attempt < maxRetries-1 {
@@ -76,7 +109,7 @@ func (m *Middleware) getPublicKey() (string, error) {
 					"max_retries", maxRetries,
 					"delay_seconds", delay.Seconds(),
 					"err", err)
-				time.Sleep(delay)
+				sleep(delay)
 			} else {
 				m.fetchErr = fmt.Errorf("failed to fetch keycloak public key after %d attempts: %w", maxRetries, err)
 				slog.Error("keycloak public key fetch failed permanently",
@@ -91,7 +124,11 @@ func (m *Middleware) getPublicKey() (string, error) {
 
 // doFetchPublicKey performs the actual HTTP request to fetch the public key
 func (m *Middleware) doFetchPublicKey() error {
-	resp, err := http.Get(m.keycloakURL)
+	client := m.client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Get(m.keycloakURL)
 	if err != nil {
 		return fmt.Errorf("cannot reach keycloak: %w", err)
 	}
