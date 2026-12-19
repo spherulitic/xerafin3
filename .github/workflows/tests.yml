@@ -76,11 +76,50 @@ jobs:
 
       - name: Run ${{ matrix.service }} tests
         run: |
+          set -euo pipefail
+          service="${{ matrix.service }}"
+          case "$service" in
+            cardbox) cov_sources=(cardbox xerafinUtil) ;;
+            lexicon) cov_sources=(lexicon) ;;
+            login|quiz|stats) cov_sources=("$service" xerafinUtil) ;;
+            *)
+              echo "::error::No coverage sources configured for $service" >&2
+              exit 1
+              ;;
+          esac
+          cov_args=()
+          for src in "${cov_sources[@]}"; do
+            cov_args+=(--cov="$src")
+          done
+          coverage_dir="$RUNNER_TEMP/coverage/$service"
+          mkdir -p "$coverage_dir"
+          log_file="$RUNNER_TEMP/pytest-$service.log"
+          rc=0
           docker run --rm --user root \
             -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$PWD/${{ matrix.service }}:/app" \
-            x-${{ matrix.service }}:test \
-            sh -c "pip install -q -r requirements-test.txt && python -m pytest tests -q -p no:cacheprovider"
+            -e COVERAGE_FILE=/tmp/.coverage \
+            -v "$PWD/$service:/app" \
+            -v "$coverage_dir:/coverage" \
+            "x-$service:test" \
+            sh -c 'pip install -q -r requirements-test.txt && python -m pytest tests -q -p no:cacheprovider --cov-report=term-missing --cov-report=xml:/coverage/coverage.xml "$@"' \
+            sh "${cov_args[@]}" | tee "$log_file" || rc=$?
+          if grep -q '^Name[[:space:]]*Stmts' "$log_file"; then
+            {
+              echo "### Coverage: $service"
+              echo '```'
+              sed -n '/^Name[[:space:]]*Stmts/,/^TOTAL/p' "$log_file"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
+
+      - name: Upload ${{ matrix.service }} coverage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.service }}
+          path: ${{ runner.temp }}/coverage/${{ matrix.service }}/coverage.xml
+          if-no-files-found: ignore
 
   frontend-js:
     needs: detect
