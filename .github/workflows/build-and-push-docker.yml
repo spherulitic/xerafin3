@@ -41,14 +41,14 @@ jobs:
         id: changed
         run: |
           set -euo pipefail
-          ALL_CONTAINERS="chat keycloak cron frontend lexicon lexicon-loader login quiz stats sloth cardbox"
+          ALL_CONTAINERS=(chat keycloak cron frontend lexicon lexicon-loader login quiz stats sloth cardbox)
           CHANGED_CONTAINERS=""
           CONFIG_CHANGED="false"
           CI_CHANGED="false"
 
           if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ github.event.inputs.force_rebuild_all }}" == "true" ]]; then
             echo "Force rebuild all containers requested"
-            CHANGED_CONTAINERS="$ALL_CONTAINERS"
+            CHANGED_CONTAINERS="${ALL_CONTAINERS[*]}"
             CONFIG_CHANGED="true"
           else
             if [[ "${{ github.event_name }}" == "push" ]]; then
@@ -66,7 +66,7 @@ jobs:
             echo "Changed files:"
             echo "$CHANGED_FILES"
 
-            for container in $ALL_CONTAINERS; do
+            for container in "${ALL_CONTAINERS[@]}"; do
               if grep -q "^$container/" <<< "$CHANGED_FILES"; then
                 CHANGED_CONTAINERS="$CHANGED_CONTAINERS $container"
               fi
@@ -98,29 +98,30 @@ jobs:
           # chat's Go tests, and the frontend's js-tests. A CI edit runs all of
           # them; a config-only push (deploy/, lexicon-db/) does too; otherwise
           # only the changed ones.
-          TESTABLE_SUITES="frontend chat lexicon login quiz stats cardbox"
-          TESTABLE=""
+          TESTABLE_SUITES=(frontend chat lexicon login quiz stats cardbox)
+          TESTABLE=()
           if [ "$CI_CHANGED" = "true" ] || { [ "$CONFIG_CHANGED" = "true" ] && [ -z "$CHANGED_CONTAINERS" ]; }; then
-            TESTABLE="$TESTABLE_SUITES"
+            TESTABLE=("${TESTABLE_SUITES[@]}")
           else
-            for suite in $TESTABLE_SUITES; do
+            for suite in "${TESTABLE_SUITES[@]}"; do
               if [[ " $CHANGED_CONTAINERS " == *" $suite "* ]]; then
-                TESTABLE="$TESTABLE $suite"
+                TESTABLE+=("$suite")
               fi
             done
-            TESTABLE="${TESTABLE# }"
           fi
 
-          if [ -n "$TESTABLE" ]; then
-            TESTABLE_JSON=$(printf '%s\n' $TESTABLE | jq -R . | jq -s -c .)
+          if [ "${#TESTABLE[@]}" -gt 0 ]; then
+            TESTABLE_JSON=$(printf '%s\n' "${TESTABLE[@]}" | jq -R . | jq -s -c .)
           else
             TESTABLE_JSON='[]'
           fi
 
-          echo "containers=$CHANGED_CONTAINERS" >> "$GITHUB_OUTPUT"
-          echo "config=$CONFIG_CHANGED" >> "$GITHUB_OUTPUT"
-          echo "deploy=$DEPLOY_NEEDED" >> "$GITHUB_OUTPUT"
-          echo "testable=$TESTABLE_JSON" >> "$GITHUB_OUTPUT"
+          {
+            echo "containers=$CHANGED_CONTAINERS"
+            echo "config=$CONFIG_CHANGED"
+            echo "deploy=$DEPLOY_NEEDED"
+            echo "testable=$TESTABLE_JSON"
+          } >> "$GITHUB_OUTPUT"
           echo "Changed Containers: $CHANGED_CONTAINERS"
           echo "Config changed: $CONFIG_CHANGED"
           echo "CI changed: $CI_CHANGED"
@@ -207,7 +208,7 @@ jobs:
           for container in $CHANGED_CONTAINERS; do
             echo "Incrementing version for $container"
             CURRENT_VERSION=$(jq -r ".\"$container\"" versions.json)
-            NEW_VERSION=$(echo $CURRENT_VERSION | awk -F. '{printf "%s.%s.%d", $1, $2, $3+1}')
+            NEW_VERSION=$(echo "$CURRENT_VERSION" | awk -F. '{printf "%s.%s.%d", $1, $2, $3+1}')
             jq ".\"$container\" = \"$NEW_VERSION\"" versions.json > versions.json.tmp
             mv versions.json.tmp versions.json
             echo "Updated $container to version $NEW_VERSION"
@@ -274,11 +275,11 @@ jobs:
             image_name="${dir_to_image[$dir]}"
             VERSION=$(jq -r ".\"$dir\"" versions.json)
             if [ "$dir" = "keycloak" ]; then
-              docker build --pull -f $dir/Dockerfile.prod -t spherulitic/$image_name:$VERSION $dir
+              docker build --pull -f "$dir/Dockerfile.prod" -t "spherulitic/$image_name:$VERSION" "$dir"
             else
-              docker build --pull --build-arg NGINX_ENV=prod --build-arg KEYCLOAK_URL=https://auth.xerafin.net -t spherulitic/$image_name:$VERSION $dir
+              docker build --pull --build-arg NGINX_ENV=prod --build-arg KEYCLOAK_URL=https://auth.xerafin.net -t "spherulitic/$image_name:$VERSION" "$dir"
             fi
-            docker push spherulitic/$image_name:$VERSION
+            docker push "spherulitic/$image_name:$VERSION"
           done
 
   deploy-to-droplet:
@@ -331,35 +332,53 @@ jobs:
       - name: Generate .env files
         run: |
           mkdir -p generated_envs
-          echo MYSQL_USER=${CHAT_MYSQL_USER} > generated_envs/chat.env
-          echo MYSQL_DB=${CHAT_MYSQL_DB} >> generated_envs/chat.env
-          echo MYSQL_PWD=${CHAT_MYSQL_PWD} >> generated_envs/chat.env
-          echo CRON_KUSER=${CRON_KUSER} > generated_envs/cron.env
-          echo CRON_KPASS=${CRON_KPASS} >> generated_envs/cron.env
-          echo KEYCLOAK_USER=${KEYCLOAK_USER} >> generated_envs/keycloak.env
-          echo KEYCLOAK_PASSWORD=${KEYCLOAK_PASSWORD} >> generated_envs/keycloak.env
-          echo KC_LOGLEVEL=${KC_LOGLEVEL} >> generated_envs/keycloak.env
-          echo KC_DB_URL=${KC_DB_URL} >> generated_envs/keycloak.env
-          echo KC_DB_USERNAME=${KC_DB_USERNAME} >> generated_envs/keycloak.env
-          echo KC_DB_PASSWORD=${KC_DB_PASSWORD} >> generated_envs/keycloak.env
-          echo MONGO_INITDB_DATABASE=${MONGO_INITDB_DATABASE} > generated_envs/mongo.env
-          echo MONGO_URL=${MONGO_URL} >> generated_envs/mongo.env
-          echo MYSQL_HOST=${MYSQL_HOST} > generated_envs/mysql.env
-          echo MYSQL_PORT=${MYSQL_PORT} >> generated_envs/mysql.env
-          echo MYSQL_USER=${LOGIN_MYSQL_USER} > generated_envs/login.env
-          echo MYSQL_DB=${LOGIN_MYSQL_DB} >> generated_envs/login.env
-          echo MYSQL_PWD=${LOGIN_MYSQL_PWD} >> generated_envs/login.env
-          echo KEYCLOAK_USER=${KEYCLOAK_USER} >> generated_envs/login.env
-          echo KEYCLOAK_PASSWORD=${KEYCLOAK_PASSWORD} >> generated_envs/login.env
-          echo MYSQL_USER=${QUIZ_MYSQL_USER} > generated_envs/quiz.env
-          echo MYSQL_DB=${QUIZ_MYSQL_DB} >> generated_envs/quiz.env
-          echo MYSQL_PWD=${QUIZ_MYSQL_PWD} >> generated_envs/quiz.env
-          echo MYSQL_USER=${SLOTH_MYSQL_USER} > generated_envs/sloth.env
-          echo MYSQL_DB=${SLOTH_MYSQL_DB} >> generated_envs/sloth.env
-          echo MYSQL_PWD=${SLOTH_MYSQL_PWD} >> generated_envs/sloth.env
-          echo MYSQL_USER=${STATS_MYSQL_USER} > generated_envs/stats.env
-          echo MYSQL_DB=${STATS_MYSQL_DB} >> generated_envs/stats.env
-          echo MYSQL_PWD=${STATS_MYSQL_PWD} >> generated_envs/stats.env
+          {
+            echo "MYSQL_USER=${CHAT_MYSQL_USER}"
+            echo "MYSQL_DB=${CHAT_MYSQL_DB}"
+            echo "MYSQL_PWD=${CHAT_MYSQL_PWD}"
+          } > generated_envs/chat.env
+          {
+            echo "CRON_KUSER=${CRON_KUSER}"
+            echo "CRON_KPASS=${CRON_KPASS}"
+          } > generated_envs/cron.env
+          {
+            echo "KEYCLOAK_USER=${KEYCLOAK_USER}"
+            echo "KEYCLOAK_PASSWORD=${KEYCLOAK_PASSWORD}"
+            echo "KC_LOGLEVEL=${KC_LOGLEVEL}"
+            echo "KC_DB_URL=${KC_DB_URL}"
+            echo "KC_DB_USERNAME=${KC_DB_USERNAME}"
+            echo "KC_DB_PASSWORD=${KC_DB_PASSWORD}"
+          } > generated_envs/keycloak.env
+          {
+            echo "MONGO_INITDB_DATABASE=${MONGO_INITDB_DATABASE}"
+            echo "MONGO_URL=${MONGO_URL}"
+          } > generated_envs/mongo.env
+          {
+            echo "MYSQL_HOST=${MYSQL_HOST}"
+            echo "MYSQL_PORT=${MYSQL_PORT}"
+          } > generated_envs/mysql.env
+          {
+            echo "MYSQL_USER=${LOGIN_MYSQL_USER}"
+            echo "MYSQL_DB=${LOGIN_MYSQL_DB}"
+            echo "MYSQL_PWD=${LOGIN_MYSQL_PWD}"
+            echo "KEYCLOAK_USER=${KEYCLOAK_USER}"
+            echo "KEYCLOAK_PASSWORD=${KEYCLOAK_PASSWORD}"
+          } > generated_envs/login.env
+          {
+            echo "MYSQL_USER=${QUIZ_MYSQL_USER}"
+            echo "MYSQL_DB=${QUIZ_MYSQL_DB}"
+            echo "MYSQL_PWD=${QUIZ_MYSQL_PWD}"
+          } > generated_envs/quiz.env
+          {
+            echo "MYSQL_USER=${SLOTH_MYSQL_USER}"
+            echo "MYSQL_DB=${SLOTH_MYSQL_DB}"
+            echo "MYSQL_PWD=${SLOTH_MYSQL_PWD}"
+          } > generated_envs/sloth.env
+          {
+            echo "MYSQL_USER=${STATS_MYSQL_USER}"
+            echo "MYSQL_DB=${STATS_MYSQL_DB}"
+            echo "MYSQL_PWD=${STATS_MYSQL_PWD}"
+          } > generated_envs/stats.env
           ls -als
 
       - name: Copy .env files

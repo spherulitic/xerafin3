@@ -50,9 +50,11 @@ jobs:
           fi
           echo "Suites: $SUITES"
           # frontend and chat run in their own jobs; everything else in the pytest matrix.
-          echo "services=$(jq -c '[.[] | select(. != "frontend" and . != "chat")]' <<< "$SUITES")" >> "$GITHUB_OUTPUT"
-          echo "frontend=$(jq -r 'index("frontend") != null' <<< "$SUITES")" >> "$GITHUB_OUTPUT"
-          echo "chat=$(jq -r 'index("chat") != null' <<< "$SUITES")" >> "$GITHUB_OUTPUT"
+          {
+            echo "services=$(jq -c '[.[] | select(. != "frontend" and . != "chat")]' <<< "$SUITES")"
+            echo "frontend=$(jq -r 'index("frontend") != null' <<< "$SUITES")"
+            echo "chat=$(jq -r 'index("chat") != null' <<< "$SUITES")"
+          } >> "$GITHUB_OUTPUT"
 
   test:
     needs: detect
@@ -121,6 +123,18 @@ jobs:
         working-directory: chat
         run: go test ./...
 
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Run actionlint
+        run: >-
+          docker run --rm
+          -v "$PWD:/repo" -w /repo
+          rhysd/actionlint:1.7.12@sha256:9d36088643581e728c969f35141f88139fec77280b2be23c1f66f8e40e1025e7
+
   # The single stable check name for branch protection: the matrix job names
   # change whenever a service gains a tests/ directory, this one does not.
   tests-required:
@@ -129,6 +143,7 @@ jobs:
       - test
       - frontend-js
       - chat-go
+      - actionlint
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -139,11 +154,12 @@ jobs:
           echo "test: ${{ needs.test.result }}"
           echo "frontend-js: ${{ needs.frontend-js.result }}"
           echo "chat-go: ${{ needs.chat-go.result }}"
-          for result in "${{ needs.detect.result }}" "${{ needs.test.result }}" "${{ needs.frontend-js.result }}" "${{ needs.chat-go.result }}"; do
+          echo "actionlint: ${{ needs.actionlint.result }}"
+          for result in "${{ needs.detect.result }}" "${{ needs.test.result }}" "${{ needs.frontend-js.result }}" "${{ needs.chat-go.result }}" "${{ needs.actionlint.result }}"; do
             case "$result" in
               success|skipped) ;;
               *)
-                echo "::error::Test suite did not pass ($result)"
+                echo "::error::Check did not pass ($result)"
                 exit 1
                 ;;
             esac
