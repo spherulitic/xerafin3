@@ -3,11 +3,11 @@
   "keycloak": "1.0.1",
   "cron": "1.0.11",
   "frontend": "1.0.48",
-  "lexicon": "1.0.19",
+  "lexicon": "1.0.20",
   "lexicon-loader": "1.0.7",
-  "login": "1.0.23",
-  "quiz": "1.0.32",
-  "stats": "1.0.24",
+  "login": "1.0.24",
+  "quiz": "1.0.33",
+  "stats": "1.0.25",
   "sloth": "1.0.15",
-  "cardbox": "1.0.40"
+  "cardbox": "1.0.41"
 }
