@@ -26,8 +26,7 @@ Xerafin is a word-study/anagramming web app for word gamers. v3 is a microservic
 
 ## Lint & conventions
 
-- `pre-commit` runs: trailing-whitespace, end-of-file-fixer, check-yaml, check-added-large-files, pylint (`.pylintrc`, `fail-under=9.5`), and trufflehog (docker, commit stage). Note `.pre-commit-config.yaml` hardcodes the absolute rcfile path `/home/spherulitic/xerafin3/.pylintrc`.
-- **pylint is broken locally**: the hook fails on every file (runtime deps like `dawg_python` aren't installed, so the score collapses below 9.5 even for untouched code). Commit with `git commit --no-verify` to bypass. Fixing this (e.g. a formatter like black instead of pylint) is a known TODO.
+- Optional local hooks live in `.pre-commit-config.yaml` (trailing-whitespace, end-of-file-fixer, check-yaml, check-added-large-files, and trufflehog on commit). `pre-commit` is not installed in runtime images; install it locally (for example `pipx install pre-commit`) and run `pre-commit install`. Pylint is not wired into pre-commit or CI; see epic #70 for configuring it.
 - Branch names are issue-number-prefixed (e.g. `174-photo-upload-capability`); commits use conventional prefixes (`feat:`, `ci:`, `build(deps):`).
 - Shared utils are **duplicated** per service (`xerafinUtil/xerafinUtil.py` under each of cardbox/login/quiz/sloth/stats, `cardbox/cardbox/xerafinLib.py`, and a top-level `xerafinLib/`). Mirror changes across all copies.
 - `.env` contains real-looking credentials — never commit or echo it.
