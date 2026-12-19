@@ -385,7 +385,7 @@ def getQuestions():
   rescheduled = bool(params.get("rescheduled", False))
   lock = params.get("lock", False)
 
-  # xerafinLib.getQuestions returns something like { "ALPHAGRAM": [WORD, WORD, WORD] }
+  # getQuestionsFromCardbox returns something like { "ALPHAGRAM": [WORD, WORD, WORD] }
   # FYI - the None here is to filter on question length, which is currently disabled
   questions = getQuestionsFromCardbox(numQuestions, cardbox, None,
                                       cardbox_requested, rescheduled)

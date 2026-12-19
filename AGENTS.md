@@ -28,5 +28,5 @@ Xerafin is a word-study/anagramming web app for word gamers. v3 is a microservic
 
 - Optional local hooks live in `.pre-commit-config.yaml` (trailing-whitespace, end-of-file-fixer, check-yaml, check-added-large-files, and trufflehog on commit). `pre-commit` is not installed in runtime images; install it locally (for example `pipx install pre-commit`) and run `pre-commit install`. Pylint is not wired into pre-commit or CI; see epic #70 for configuring it.
 - Branch names are issue-number-prefixed (e.g. `174-photo-upload-capability`); commits use conventional prefixes (`feat:`, `ci:`, `build(deps):`).
-- Shared utils are **duplicated** per service (`xerafinUtil/xerafinUtil.py` under each of cardbox/login/quiz/sloth/stats, `cardbox/cardbox/xerafinLib.py`, and a top-level `xerafinLib/`). Mirror changes across all copies.
+- Shared utils are **duplicated** per service (`xerafinUtil/xerafinUtil.py` under each of cardbox/login/quiz/sloth/stats). Mirror changes across all copies. The top-level `xerafinLib/` is dead legacy code tracked by #700.
 - `.env` contains real-looking credentials — never commit or echo it.
