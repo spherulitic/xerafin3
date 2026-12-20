@@ -42,7 +42,8 @@ CREATE TABLE `leaderboard` (
   `dateStamp` date DEFAULT NULL,
   `questionsAnswered` int DEFAULT NULL,
   `startScore` int DEFAULT NULL,
-  UNIQUE KEY `ldbd_idx` (`userid`,`dateStamp`)
+  UNIQUE KEY `ldbd_idx` (`userid`,`dateStamp`),
+  KEY `idx_datestamp` (`dateStamp`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

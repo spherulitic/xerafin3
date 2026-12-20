@@ -88,9 +88,9 @@ def test_metaranks_handles_empty_page_with_user_present(monkeypatch, identity):
     today = datetime.date.today()
     monkeypatch.setattr(views.Metaranks, "runQuery", fake_run([
         ("SELECT COUNT(userid) FROM", [(30,)]),
+        ("SELECT rnk, date FROM", [(1, today)]),
         ("WHERE userid=", [(5, today, MY_UUID)]),
         ("LIMIT", []),
-        ("FROM leaderboard", [(MY_UUID, 5, today)]),
     ]))
     monkeypatch.setattr(views, "getUserData", lambda uuids: [])
 
@@ -99,3 +99,107 @@ def test_metaranks_handles_empty_page_with_user_present(monkeypatch, identity):
     assert len(rankings) == 1
     assert rankings[0]["rank"] == 1
     assert rankings[0]["isMe"] is True
+
+
+def recording_run(responses):
+    """Like fake_run, but also returns the SQL text that was executed."""
+    executed = []
+
+    def run(self):
+        sql = " ".join(self.query.split())
+        executed.append(sql)
+        for needle, rows in responses:
+            if needle in sql:
+                return list(rows)
+        raise AssertionError(f"unexpected query: {sql}")
+
+    return run, executed
+
+
+def test_rankings_finduser_ranks_in_sql(monkeypatch, identity):
+    """#100: the user's rank comes from one SQL row, not a Python scan."""
+    run, executed = recording_run([
+        ("COUNT(DISTINCT userid)", [(5,)]),
+        ("ROW_NUMBER() OVER", [(3,)]),
+        ("LIMIT", [(10, MY_UUID)]),
+    ])
+    monkeypatch.setattr(views.Rankings, "runQuery", run)
+    monkeypatch.setattr(views, "getUserData", lambda uuids: [])
+
+    rank = views.Rankings({"timeframe": "today"})
+
+    assert rank.userRank == 3
+    assert rank.getRankings()["myRank"] == 3
+    find_sql = next(sql for sql in executed if "ROW_NUMBER() OVER" in sql)
+    assert "WHERE userid='my-uuid'" in find_sql
+    assert "ORDER BY SUM(questionsAnswered) DESC, userid ASC" in find_sql
+
+
+def test_rankings_absent_user_has_rank_minus_one(monkeypatch, identity):
+    run, _ = recording_run([
+        ("COUNT(DISTINCT userid)", [(5,)]),
+        ("ROW_NUMBER() OVER", []),
+        ("LIMIT", []),
+    ])
+    monkeypatch.setattr(views.Rankings, "runQuery", run)
+    monkeypatch.setattr(views, "getUserData", lambda uuids: [])
+
+    rank = views.Rankings({"timeframe": "today"})
+
+    assert rank.userRank == -1
+    assert rank.getRankings()["myRank"] == -1
+
+
+def test_rankings_page_breaks_ties_deterministically(monkeypatch, identity):
+    run, executed = recording_run([
+        ("COUNT(DISTINCT userid)", [(5,)]),
+        ("ROW_NUMBER() OVER", [(1,)]),
+        ("LIMIT", [(10, MY_UUID)]),
+    ])
+    monkeypatch.setattr(views.Rankings, "runQuery", run)
+    monkeypatch.setattr(views, "getUserData", lambda uuids: [])
+
+    views.Rankings({"timeframe": "today"})
+
+    page_sql = next(sql for sql in executed
+                    if "LIMIT" in sql and "ROW_NUMBER" not in sql)
+    assert "ORDER BY total DESC, userid ASC" in page_sql
+
+
+def test_sloth_rankings_finduser_ranks_in_sql(monkeypatch, identity):
+    run, executed = recording_run([
+        ("COUNT(DISTINCT userid)", [(5,)]),
+        ("ROW_NUMBER() OVER", [(7,)]),
+        ("LIMIT", [(4, MY_UUID)]),
+    ])
+    monkeypatch.setattr(views.SlothRankings, "runQuery", run)
+    monkeypatch.setattr(views, "getUserData", lambda uuids: [])
+
+    rank = views.SlothRankings({"timeframe": "today", "type": "unique"})
+
+    assert rank.userRank == 7
+    find_sql = next(sql for sql in executed if "ROW_NUMBER() OVER" in sql)
+    assert "WHERE userid='my-uuid'" in find_sql
+    assert "ORDER BY COUNT(DISTINCT alphagram) DESC, userid ASC" in find_sql
+
+
+def test_metaranks_finduser_ranks_in_sql(monkeypatch, identity):
+    today = datetime.date.today()
+    run, executed = recording_run([
+        ("SELECT COUNT(userid) FROM", [(30,)]),
+        ("SELECT rnk, date FROM", [(4, today)]),
+        ("LIMIT", [(5, today, MY_UUID)]),
+        ("WHERE userid=", [(5, today, MY_UUID)]),
+    ])
+    monkeypatch.setattr(views.Metaranks, "runQuery", run)
+    monkeypatch.setattr(views.Metaranks, "compareDateWithCurrent",
+                        lambda self, d: True)
+    monkeypatch.setattr(views, "getUserData", lambda uuids: [])
+
+    rank = views.Metaranks({"timeframe": "yearly"})
+
+    assert rank.userRank == 4
+    assert rank.currentRank == 4
+    find_sql = next(sql for sql in executed if "SELECT rnk, date FROM" in sql)
+    assert "ORDER BY total DESC, date ASC, userid ASC" in find_sql
+    assert "WHERE userid='my-uuid'" in find_sql
