@@ -1315,22 +1315,27 @@ class Metaranks():
     return g.con.fetchall()
 
   def findUser(self, findCurrent=True):
-    self.query = f""" SELECT userid, SUM(questionsAnswered) AS total {self.setDateType()}
-                       FROM leaderboard
-                       {self.checkWhere()}{self.setDay()}{self.setMonth()}
-                       GROUP BY userid{self.getTimeConditionsQuery()}
-                       ORDER BY total DESC, date ASC """
-    # columns in result set: [userid, questionsAnswered, date]
+    ''' Find the rank and date of my best row (issue #100) '''
+    self.query = f""" SELECT rnk, date FROM (
+                       SELECT ROW_NUMBER() OVER (
+                                ORDER BY total DESC, date ASC, userid ASC) AS rnk,
+                              userid, date
+                       FROM (
+                         SELECT userid, SUM(questionsAnswered) AS total{self.setDateType()}
+                         FROM leaderboard
+                         {self.checkWhere()}{self.setDay()}{self.setMonth()}
+                         GROUP BY userid{self.getTimeConditionsQuery()}
+                       ) AS totals
+                     ) AS ranked
+                     WHERE userid='{g.uuid}'
+                     ORDER BY rnk ASC
+                     LIMIT 1 """
+    # columns in result set: [rank, date]
     result = self.runQuery()
-    myResult = [(i,j[2]) for (i,j) in enumerate(result) if j[0] == g.uuid]
-    # if my uuid is in the result set, myResult is now [(<index>, <date>)]
-    # if not, myResult is an empty list, which is falsy
-    if bool(myResult):
-      myRank = myResult[0][0]+1
-      myDate = myResult[0][1]
-      self.userRank = myRank
-      if findCurrent and self.compareDateWithCurrent(myDate):
-        self.currentRank = myRank
+    if result:
+      self.userRank = result[0][0]
+      if findCurrent and self.compareDateWithCurrent(result[0][1]):
+        self.currentRank = self.userRank
     else:
       self.userRank = -1
 
@@ -1414,7 +1419,7 @@ class Metaranks():
                FROM leaderboard"""
     self.query = f"""{queryStart}{self.checkWhere()}{self.setDay()}{self.setMonth()}
                GROUP BY userid {self.getTimeConditionsQuery()}
-               ORDER BY total DESC, date ASC
+               ORDER BY total DESC, date ASC, userid ASC
                LIMIT {self.offset},{self.pageSize} """
     result = self.runQuery()
 
@@ -1450,7 +1455,7 @@ class Metaranks():
       self.query = f"""{queryStart} WHERE userid='{g.uuid}'
                  {self.checkAnd()}{self.setDay()}{self.setMonth()}
               GROUP BY userid{self.getTimeConditionsQuery()}
-              ORDER BY total DESC, date ASC
+              ORDER BY total DESC, date ASC, userid ASC
               LIMIT 1"""
       result = self.runQuery()
       for row in result:
@@ -1473,7 +1478,7 @@ class Metaranks():
       self.query = f"""{queryStart} WHERE userid='{g.uuid}'{self.checkAnd()}
                        {self.setDay()}{self.setMonth()} AND {self.getDateFormatForQuery()}
                 GROUP BY userid{self.getTimeConditionsQuery()}
-                ORDER BY total DESC, date ASC
+                ORDER BY total DESC, date ASC, userid ASC
                 LIMIT 1 """
       result = self.runQuery()
       for row in result:
@@ -1884,21 +1889,17 @@ class Rankings():
     return g.con.fetchall()
 
   def findUser(self):
-    ''' Find the rank of me in today's leaderboard
-        There's got to be an easy way to do this in MySQL: see issue #100 '''
-    self.query = f'''SELECT SUM(questionsAnswered) AS total, userid
-                     FROM leaderboard
-                     {self.checkEtern("WHERE")}{self.getTimeConditionsQuery()}
-                     GROUP BY userid
-                     ORDER BY total DESC'''
+    ''' Find the rank of me in the leaderboard for the selected period (issue #100) '''
+    self.query = f'''SELECT rnk FROM (
+                       SELECT ROW_NUMBER() OVER (
+                                ORDER BY SUM(questionsAnswered) DESC, userid ASC) AS rnk,
+                              userid
+                       FROM leaderboard
+                       {self.checkEtern("WHERE")}{self.getTimeConditionsQuery()}
+                       GROUP BY userid) AS ranked
+                     WHERE userid='{g.uuid}' '''
     result = self.runQuery()
-    myIndex = [i for (i,j) in enumerate(result) if j[1] == g.uuid]
-    # at this point, myIndex is [<index>] where it's the index of the row matching my uuid in the result set
-    # if no match, myIndex is an empty list which is falsy -- note bool([0]) is True
-    if bool(myIndex):
-      self.userRank = myIndex[0]+1
-    else:
-      self.userRank = -1
+    self.userRank = result[0][0] if result else -1
 
   def checkEtern(self, insert):
     """Used for query formatting that changes when certain whereclauses aren't needed"""
@@ -1938,7 +1939,7 @@ class Rankings():
     """Process rankings data from the database"""
     queryStart = 'SELECT SUM(questionsAnswered) AS total, userid FROM leaderboard '
     self.query = f'''{queryStart}{self.checkEtern("WHERE")}{self.getTimeConditionsQuery()}
-                    GROUP BY userid ORDER BY total DESC
+                    GROUP BY userid ORDER BY total DESC, userid ASC
                     LIMIT {self.offset},{self.pageSize}'''
     result = self.runQuery()
     self.rankData = [ ]
@@ -1962,7 +1963,7 @@ class Rankings():
       self.rankData.append(rowDict)
     if not foundMe:
       self.query = f'''{queryStart} WHERE userid='{g.uuid}'{self.checkEtern('AND')}{self.getTimeConditionsQuery()}
-                    GROUP BY userid ORDER BY total DESC LIMIT 1'''
+                    GROUP BY userid ORDER BY total DESC, userid ASC LIMIT 1'''
       result = self.runQuery()
       # I think no rows returned gets me an empty list
       if result:
@@ -2082,19 +2083,18 @@ class SlothRankings():
     return g.con.fetchall()
 
   def findUser(self):
-    self.query = f'''SELECT COUNT({self.getSlothSubSelect()} alphagram) AS total, userid
-                   FROM sloth_completed
-                   WHERE {self.getTimeConditionsQuery()} AND {self.getSlothSubFilter()}
-                   GROUP BY userid
-                   ORDER BY total DESC'''
+    ''' Find the rank of me in the sloth leaderboard for the selected period (issue #100) '''
+    self.query = f'''SELECT rnk FROM (
+                       SELECT ROW_NUMBER() OVER (
+                                ORDER BY COUNT({self.getSlothSubSelect()} alphagram) DESC,
+                                         userid ASC) AS rnk,
+                              userid
+                       FROM sloth_completed
+                       WHERE {self.getTimeConditionsQuery()} AND {self.getSlothSubFilter()}
+                       GROUP BY userid) AS ranked
+                     WHERE userid='{g.uuid}' '''
     result = self.runQuery()
-    myIndex = [i for (i,j) in enumerate(result) if j[1] == g.uuid]
-    # at this point, myIndex is [<index>] where it's the index of the row matching my uuid in the result set
-    # if no match, myIndex is an empty list which is falsy
-    if bool(myIndex):
-      self.userRank = myIndex[0]+1
-    else:
-      self.userRank = -1
+    self.userRank = result[0][0] if result else -1
 
   def checkEtern(self, insert):
     if self.period != 'eternity':
@@ -2137,7 +2137,7 @@ class SlothRankings():
     self.query = f'''{queryStart}
                     WHERE {self.getTimeConditionsQuery()} AND {self.getSlothSubFilter()}
                     GROUP BY userid
-                    ORDER BY total DESC
+                    ORDER BY total DESC, userid ASC
                     LIMIT {self.offset},{self.pageSize}'''
     result = self.runQuery()
     self.rankData = [ ]
@@ -2162,7 +2162,7 @@ class SlothRankings():
     if not foundMe:
       self.query = f'''{queryStart} WHERE userid='{g.uuid}'
                        AND {self.getSlothSubFilter()} AND {self.getTimeConditionsQuery()}
-                       GROUP BY userid ORDER BY total DESC LIMIT 1'''
+                       GROUP BY userid ORDER BY total DESC, userid ASC LIMIT 1'''
       result = self.runQuery()
       # I think no rows returned gets me an empty list
       if result:
