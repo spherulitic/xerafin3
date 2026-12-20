@@ -22,6 +22,15 @@ function getBool(str) {
   return str === 'true';
 }
 
+// getQuizList returns an object keyed by result order index (to preserve
+// backend sort order through JS object enumeration), not by quizid. Look up
+// entries by the quizid carried in each value.
+function findQuizById(quizList, quizid) {
+  return Object.values(quizList || {}).find(
+    q => Number(q.quizid) === Number(quizid)
+  );
+}
+
 function logoutUser() {
   window.keycloak.logout();
 }

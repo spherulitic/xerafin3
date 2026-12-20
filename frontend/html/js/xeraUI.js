@@ -337,11 +337,14 @@ XeraOverviewManager.prototype = {
 //Check intersection of selection with supplied list.  Remove those already with bookmarks and activate.
   activateQuizzes:function(v,list){
     if (!Array.isArray(v)){v = [v];}
-    let a = new Set(v);
-    let b = new Set([...Object.keys(list)]);
-    let filtered = new Set([...b].filter(x => a.has(Number(x)) && !list[Number(x)].bookmarked));
+    let selected = new Set(v.map(Number));
+    let filtered = new Set();
+    Object.values(list).forEach(function(quiz){
+      let quizid = Number(quiz.quizid);
+      if (selected.has(quizid) && !quiz.bookmarked){filtered.add(quizid);}
+    });
     if (filtered.size>0){
-      let res = [...filtered].map(Number);
+      let res = [...filtered];
       this.data.writeList.activateQuizzes(res);
       gFloatingAlert("addedQuizzes",2000,"My Quizzes", filtered.size+" quiz"+(filtered.size>1 ? "zes":"")+" activated.",500);
     }
@@ -602,9 +605,12 @@ XeraOverviewManager.prototype = {
   },
   filterActiveQuizList: function(){
     //Delete current quiz from activeList
-    if (typeof this.data.activeList.quizList[this.data.currentQuiz]!=='undefined'){
-      delete this.data.activeList.quizList[this.data.currentQuiz];
-    }
+    let self = this;
+    Object.entries(this.data.activeList.quizList).forEach(function([key, quiz]){
+      if (Number(quiz.quizid)===Number(self.data.currentQuiz)){
+        delete self.data.activeList.quizList[key];
+      }
+    });
   },
   dataFetchedLoop:function(){
     if (typeof this.drawReady!=='undefined') {clearTimeout(this.drawReady);}
@@ -618,7 +624,8 @@ XeraOverviewManager.prototype = {
     xerafin.error.log.add("Current Quiz ID: "+this.data.currentQuiz,'comment');
     if (this.data.currentQuiz ==undefined) {this.setCurrentQuizid(-1);}
     if (Number(this.data.currentQuiz)!==-1){
-      if (this.data.currentList.quizList.untried === 0){
+      let current = findQuizById(this.data.currentList.quizList, this.data.currentQuiz);
+      if (current && Number(current.untried) === 0){
         this.setCurrentQuizid(-1);
         this.setFetchedStatus();
         this.resetWritePoll(function(){
