@@ -646,7 +646,9 @@ def buildQuizIdList(params):
 
 @app.route("/getQuizList", methods=["GET", "POST"])
 def getQuizList():
-  '''Returns a dict where the quizid is the keys'''
+  '''Returns an ordered dict keyed by result index (except Cardbox under -1).
+  Index keys preserve the backend sort order: JS enumerates integer-like
+  object keys numerically, so quizid keys would reorder search results.'''
   params = request.get_json(force=True) # returns a dict
   result = { }
 
@@ -718,6 +720,7 @@ def getQuizList():
       template["bookmarked"] = qid in bookmarked_set
       template["sub"] = (params.get('searchType') == "myQuizzes" and qid != -1 and not template["bookmarked"] )
 
+      # Index key keeps backend sort order in JS; quizid keys are sorted numerically.
       result[index] = template
 
   return jsonify(result)

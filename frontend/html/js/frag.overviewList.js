@@ -216,23 +216,16 @@ processSelectedRows: function() {
 	},
 //-----------------------------------------------------------------------------------------------
 	injectUpdate:function(d){
-		let i = new Set([...Object.keys(d)]);
-		let c = new Set([...Object.keys(this.data)]);
+		let incoming = new Map(Object.values(d).map(quiz => [Number(quiz.quizid), quiz]));
 		let self= this;
 
-		//Update Rows that intersect.
-		let update = new Set([...c].filter(x => i.has(x))).forEach(function(v){
-			if (d[v].quizid !== self.data[v].quizid){
-				$(self.rows[v].selectRegion).remove();
-				delete self.rows[v];
-				self.data[v]=d[v];
-				self.addDataRow(Number(v),d[v]);
-			}
-			else {
-				self.rows[v].update(d[v]);
-				self.rows[v].updateButtonStates();
-				self.data[v] = d[v];
-			}
+		//Update Rows whose quizid appears in the incoming list.
+		Object.keys(this.data).forEach(function(v){
+			let quiz = incoming.get(Number(self.data[v].quizid));
+			if (typeof quiz === 'undefined'){return;}
+			self.rows[v].update(quiz);
+			self.rows[v].updateButtonStates();
+			self.data[v] = quiz;
 		});
 	},
 //-----------------------------------------------------------------------------------------------

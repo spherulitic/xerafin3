@@ -36,9 +36,9 @@ QStatus.prototype = {
 		if (typeof overview!=='undefined'){
 			if (typeof overview.data.currentList!=='undefined'){
 				if (overview.data.currentList.fetched){
-					let x = Object.keys(overview.data.currentList.quizList);
-					let y = overview.data.currentList.quizList[x[0]];
-					if (Number(x[0])!==Number(data.id) && data.eof){
+					let y = findQuizById(overview.data.currentList.quizList, data.id);
+					let complete = typeof y==='undefined' || Number(y.untried)===0;
+					if (data.eof && complete){
 						$(this.captionText).html("Quiz Complete.");
 						overview.checkCurrentQuizStatus();
 						$(this.cbShift).show();
@@ -47,8 +47,14 @@ QStatus.prototype = {
 						if (isNaN(data.id)){
 							$(this.captionText).html('Loading...');
 						}
+						else if (Number(data.id)===-1){
+							$(this.captionText).html('Cardbox');
+						}
+						else if (typeof y==='undefined'){
+							$(this.captionText).html('Loading...');
+						}
 						else {
-							Number(data.id)!==-1 ? $(this.captionText).html(y.quizname+": Question "+((y.quizsize-y.untried)+1)+" of "+y.quizsize):$(this.captionText).html('Cardbox');
+							$(this.captionText).html(y.quizname+": Question "+((y.quizsize-y.untried)+1)+" of "+y.quizsize);
 						}
 					}
 				}
