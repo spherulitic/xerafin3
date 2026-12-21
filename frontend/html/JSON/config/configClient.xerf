@@ -98,6 +98,7 @@
         {"title": "app.sloth","level": 1},
         {"title": "invaders","level": 1},
         {"title": "wordwall","level": 1},
+        {"title": "alphasharkEngine","level": 1,"feature": "alphashark"},
         {"title": "alphashark","level": 1,"feature": "alphashark"}
       ]
     }
