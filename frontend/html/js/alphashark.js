@@ -153,6 +153,50 @@ Alphashark.prototype = {
   }
 };
 
+// The top navbar is server-rendered by login/getNavbar, so add Alphashark's
+// entry here after the navbar HTML arrives. It uses the same Go ("MY") path
+// as the other game entries and is only called when the feature flag is on.
+function addAlphasharkNavbarItem() {
+  if (document.getElementById('navAlphashark')) { return; }
+  var menu = document.getElementById('menuList');
+  if (!menu) { return; }
+
+  var item = document.createElement('li');
+  item.id = 'navAlphashark';
+  var link = document.createElement('a');
+  link.href = '#';
+  link.textContent = 'Alphashark';
+  link.onclick = function (event) {
+    if (event) { event.preventDefault(); }
+    if (typeof overview !== 'undefined' && overview &&
+        typeof overview.setGoAction === 'function') {
+      overview.setGoAction({ context: 'MY', value: 3 });
+      if (typeof overviewUI !== 'undefined' && overviewUI &&
+          typeof overviewUI.update === 'function') {
+        overviewUI.update('MY_GO_SET_DEFAULT', 3);
+        overviewUI.update('SEARCH_GO_SET_DEFAULT', 3);
+      }
+      if (typeof overview.go === 'function') { overview.go('MY'); }
+    }
+    else if (typeof initAlphashark === 'function') {
+      initAlphashark();
+    }
+  };
+  item.appendChild(link);
+
+  var children = Array.prototype.slice.call(menu.children);
+  var widgets = null;
+  for (var i = 0; i < children.length; i++) {
+    var anchor = children[i].querySelector ? children[i].querySelector('a') : null;
+    if (anchor && anchor.textContent.trim().indexOf('Widgets') === 0) {
+      widgets = children[i];
+      break;
+    }
+  }
+  if (widgets) { menu.insertBefore(item, widgets); }
+  else { menu.appendChild(item); }
+}
+
 function initAlphashark(quizinfo) {
   var info = normalizeAlphasharkQuizInfo(quizinfo);
   var panel = document.getElementById('pan_1_h');

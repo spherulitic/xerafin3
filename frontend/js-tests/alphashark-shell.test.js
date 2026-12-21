@@ -121,6 +121,47 @@ test('a different quiz during an active game prompts before replacing', function
   } finally { w.close(); }
 });
 
+test('adds an Alphashark navbar item before Widgets and starts via the Go path', function () {
+  const w = makeShellWindow();
+  try {
+    const menu = w.document.createElement('ul');
+    menu.id = 'menuList';
+    ['Basic Quiz', 'Subword Sloth!', 'Wall of Words', 'Cardbox Invaders', 'Widgets']
+      .forEach(function (label) {
+        var li = w.document.createElement('li');
+        var a = w.document.createElement('a');
+        a.textContent = label;
+        li.appendChild(a);
+        menu.appendChild(li);
+      });
+    w.document.getElementById('root').appendChild(menu);
+
+    const calls = [];
+    w.overview = {
+      setGoAction: function (data) { calls.push(['setGoAction', data]); },
+      go: function (context) { calls.push(['go', context]); }
+    };
+    w.overviewUI = {
+      update: function (type, value) { calls.push(['update', type, value]); }
+    };
+
+    w.addAlphasharkNavbarItem();
+    w.addAlphasharkNavbarItem();
+    const items = Array.from(menu.children).map(function (li) { return li.textContent; });
+    assert.deepStrictEqual(items,
+      ['Basic Quiz', 'Subword Sloth!', 'Wall of Words', 'Cardbox Invaders', 'Alphashark', 'Widgets']);
+    assert.strictEqual(w.document.querySelectorAll('#navAlphashark').length, 1);
+
+    w.document.querySelector('#navAlphashark a').click();
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(calls)), [
+      ['setGoAction', { context: 'MY', value: 3 }],
+      ['update', 'MY_GO_SET_DEFAULT', 3],
+      ['update', 'SEARCH_GO_SET_DEFAULT', 3],
+      ['go', 'MY']
+    ]);
+  } finally { w.close(); }
+});
+
 test('panel cleanup destroys the current game', function () {
   const w = makeShellWindow();
   try {

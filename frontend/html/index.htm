@@ -360,6 +360,10 @@ function appendDebugLog(input){
         $('#homeLayer').fadeTo(300,0.01,function(){
           $('#homeLayer').hide().remove();
           $('#mainNav').html(responseData);
+          if (window.xerafinFeatures && window.xerafinFeatures.enabled('alphashark') &&
+              typeof addAlphasharkNavbarItem === 'function') {
+            addAlphasharkNavbarItem();
+          }
           window.scrollTo(0,0);
           $('body').css({'margin-top':'60px'});
           $('#mainLayer').css('opacity','0').fadeTo(500,1,function(){
