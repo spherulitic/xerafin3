@@ -108,6 +108,9 @@ Config.prototype = {
       ['Wall of Words','initWordWall','images/icons/xeraWall.png'],
       ['Cardbox Invaders','initInvaders','images/cardboxInvaders2.png']
     ];
+    if (window.xerafinFeatures && window.xerafinFeatures.enabled('alphashark')) {
+      this.activeApps.push(['Alphashark', 'initAlphashark', 'images/icons/alphashark.svg']);
+    }
     this.colorAnswers = [
       "black", "azure", "plum", "palegreen", "yellowgreen", "khaki", "salmon",
       "hotpink", "crimson", "magenta", "chocolate", "peachpuff", "mistyrose", "floralwhite"

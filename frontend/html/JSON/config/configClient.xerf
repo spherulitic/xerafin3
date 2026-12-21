@@ -97,7 +97,8 @@
         {"title": "app.basicQuiz","level": 1},
         {"title": "app.sloth","level": 1},
         {"title": "invaders","level": 1},
-        {"title": "wordwall","level": 1}
+        {"title": "wordwall","level": 1},
+        {"title": "alphashark","level": 1,"feature": "alphashark"}
       ]
     }
     ]

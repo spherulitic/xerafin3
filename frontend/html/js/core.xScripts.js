@@ -22,6 +22,10 @@ XScripts.prototype = {
       let f = new Array();
       $.ajaxSetup({cache:true});
       group.files.forEach(function(elem,index){
+        // Feature-gated scripts are not requested at all while their flag is off.
+        if (elem.feature && !(window.xerafinFeatures && window.xerafinFeatures.enabled(elem.feature))) {
+          return;
+        }
         f.push(self.loadScript(elem));
       });
       return new Promise(resolve => {

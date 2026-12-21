@@ -22,6 +22,14 @@ function getBool(str) {
   return str === 'true';
 }
 
+// Keep a stored app/activity index in range when feature-gated entries are
+// added or removed between sessions.
+function normalizeAppIndex(value, count) {
+  var n = Number(value);
+  if (!isFinite(n) || Math.floor(n) !== n || n < 0 || n >= count) { return 0; }
+  return n;
+}
+
 // getQuizList returns an object keyed by result order index (to preserve
 // backend sort order through JS object enumeration), not by quizid. Look up
 // entries by the quizid carried in each value.
