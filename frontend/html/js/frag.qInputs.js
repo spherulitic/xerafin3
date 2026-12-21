@@ -152,37 +152,38 @@ QInputs.prototype = {
 		$(this.nextButton).on('click',function(){
 			that.validateInput();
 		});
-		$(this.answerInput).on('keypress',function(e){
-			if (e.which === 13) {
+		// Keyboard shortcuts attach even when the UA/mode looks mobile: a
+		// hardware keyboard (e.g. Android desktop mode) still emits these keys.
+		$(this.answerInput).on('keydown',function(e){
+			let original = e.originalEvent || e;
+			if (e.isComposing || original.isComposing) {return;}
+			let key = (typeof e.key === 'string') ? e.key : original.key;
+			if (key === 'Enter') {
 				that.validateInput();
 			}
-		});
-		if (!isMobile()){
-			$(this.answerInput).on('keypress',function(e){
-				if (e.which==32){
-					e.preventDefault();
-					that.validateInput();
+			else if (key === ' ' || key === 'Spacebar') {
+				e.preventDefault();
+				that.validateInput();
+			}
+			else if (key === '\\') {
+				e.preventDefault();
+				switch(that.state){
+					case 0: that.setCorrect();break;
+					case 1: that.validateInput();break;
+					case 2: if (!that.toggleDisable){that.setCorrect();}break;
 				}
-				if (e.which==92){
-					e.preventDefault();
-						switch(that.state){
-							case 0: that.setCorrect();break;
-							case 1: that.validateInput();break;
-							case 2: if (!that.toggleDisable){that.setCorrect();};break;
-						}
-				}
-				if (e.which==47){
-					e.preventDefault();
-						if (!that.toggleDisable){
-							switch(that.state){
-							case 0: that.setWrong();break;
-							case 1: if (!that.toggleDisable){that.setWrong();};break;
-							case 2: that.validateInput();break;
-						}
+			}
+			else if (key === '/') {
+				e.preventDefault();
+				if (!that.toggleDisable){
+					switch(that.state){
+					case 0: that.setWrong();break;
+					case 1: that.setWrong();break;
+					case 2: that.validateInput();break;
 					}
 				}
-			});
-		}
+			}
+		});
 	},
 	updateProgress: function(){
 		$(this.answerSpan).html(this.answered);
