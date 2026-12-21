@@ -172,12 +172,16 @@ def getQuestions():
     return jsonify(response.json())
 
   # Build a non-cardbox quiz
-  numQuestions = params.get("numQuestions", 1)
+  numQuestions = int(params.get("numQuestions", 1))
   quizid = int(params.get("quizid", -1))
   lock = params.get("lock", False)
 
+  _release_question_alphas(params.get("releaseAlphas"), quizid)
+
   if requestedAlpha:
     return _get_requested_question(params, requestedAlpha, quizid)
+  if numQuestions <= 0:
+    return jsonify({"questions": [], "eof": False})
 
   questions = getNonCardboxQuestions(numQuestions, quizid)
   result = {"questions": [ ] }
@@ -1169,3 +1173,22 @@ def checkOut(alpha, quizid, lock):
        and alphagram = %s''',
     (int(lock), quizid, g.uuid, alpha)
   )
+
+def _release_question_alphas(rawAlphas, quizid):
+  '''Unlock prefetched, unsubmitted questions without changing progress.'''
+  if not isinstance(rawAlphas, list) or quizid < 0:
+    return
+  seen = set()
+  for alpha in rawAlphas:
+    if not isinstance(alpha, str) or not alpha or alpha in seen:
+      continue
+    seen.add(alpha)
+    g.con.execute(
+      '''update quiz_user_detail
+         set locked = 0
+         where quiz_id = %s
+         and user_id = %s
+         and alphagram = %s
+         and completed = 0''',
+      (quizid, g.uuid, alpha)
+    )

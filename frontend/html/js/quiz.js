@@ -495,7 +495,11 @@ class Question {
               this.processSubmissionResult(responseData, correct);
             })
       .catch (error => { console.error("Submit question failed: ", error);
-                this.retrySubmit(error.message.includes('HTTP') ? error.message.split(' ')[1] : 0, correct, setCardbox);
+                const code = error.message.includes('HTTP') ? error.message.split(' ')[1] : 0;
+                if (typeof this.onSubmitError === 'function') {
+                  this.onSubmitError(code, error, correct);
+                }
+                this.retrySubmit(code, correct, setCardbox);
               });
    }
 
@@ -538,6 +542,9 @@ processSubmissionResult(response, correct) {
 
     gUpdateCardboxScores(response);
     this.readyToSubmit = true;
+    if (typeof this.onSubmitSuccess === 'function') {
+        this.onSubmitSuccess(correct);
+    }
 }
 
 updateLocalStorage(correct) {
