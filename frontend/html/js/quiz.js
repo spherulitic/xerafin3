@@ -108,7 +108,7 @@ class QuizList {
     fetchWithAuth("activateQuiz", {method: "POST", body: JSON.stringify(d)})
       .then(response => {
               if (!response.ok) {throw new Error(`HTTP ${response.status}`); }
-              return reponse.json(); })
+              return response.json(); })
       .then(responseData => {
               this.refreshQuizList(this.data);
               delete this.connectionAttempts;
