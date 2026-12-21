@@ -1,0 +1,53 @@
+/* Alphashark shell (#937). The playfield and answer area share the existing
+   quizContentDark/invWrapper layout; these rules size the placeholder stage
+   and keep the start screen readable in narrow and floating panels. */
+.alphasharkWrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding-bottom: 8px;
+}
+
+.alphasharkStage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  margin: 0 auto 8px auto;
+  width: calc(100% - 20px);
+  border: 2px solid #000;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #0d3b56 0%, #0b6684 55%, #0a7f95 100%);
+  color: #f4fbff;
+  box-sizing: border-box;
+}
+
+.alphasharkStart {
+  max-width: 34em;
+  padding: 14px 16px;
+  text-align: center;
+}
+
+.alphasharkStart h3 {
+  margin: 0 0 6px 0;
+  color: #ffd166;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+}
+
+.alphasharkStart p {
+  margin: 4px 0;
+}
+
+.alphasharkQuizName {
+  font-size: 1.05em;
+}
+
+.alphasharkStatus {
+  opacity: 0.8;
+  font-size: 0.9em;
+}
+
+.alphasharkWrapper .invWordDiv {
+  align-self: center;
+}

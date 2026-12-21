@@ -93,13 +93,50 @@ function findPanel(panel){
   return false;
 }
 
+// Optional teardown hooks for panels that own timers/listeners/audio. The
+// callback runs before a panel is cleared or replaced. Game panels currently
+// have no close button; replacement is their normal teardown path.
+var panelCleanupCallbacks = {};
+
+function registerPanelCleanup(panel, callback){
+  if (typeof callback!=='function') {return;}
+  panelCleanupCallbacks[panel.toString()] = callback;
+}
+
+function unregisterPanelCleanup(panel){
+  delete panelCleanupCallbacks[panel.toString()];
+}
+
+function runPanelCleanup(panel){
+  var key = panel.toString();
+  var callback = panelCleanupCallbacks[key];
+  delete panelCleanupCallbacks[key];
+  if (!callback) {return;}
+  try {
+    callback();
+  }
+  catch (e) {
+    if (typeof console!=='undefined' && console.error) {
+      console.error('Panel cleanup failed for '+key, e);
+    }
+  }
+}
+
 function clearPanel(panel){
   if (activeFloatingPanel===panel.toString()) {resetFloatingState();}
   var x=findPanel(panel);
   if (!x) {return;}
+  runPanelCleanup(panel);
   var cols=getPanelLayout();
   cols[x[0]].splice(x[1],1);
   savePanelLayout(cols);
+}
+
+function removeGamePanelNodes(ident){
+  $('[id^=pan_'+ident+'_]').each(function(){
+    runPanelCleanup(this.id.replace(/^pan_/,''));
+    $(this).remove();
+  });
 }
 
 function togglePanel(panel){
@@ -525,7 +562,7 @@ function generatePanel(ident, data, targ, refresher, closure){
         var cols = getPanelLayout();
         removeGamePanels(cols, ident);
         savePanelLayout(cols);
-        $('[id^=pan_'+ident+'_]').each(function(){ $(this).remove(); });
+        removeGamePanelNodes(ident);
         insertPanelAt(panelSuffix, gameSlot, newPanel);
       }
       else {

@@ -11,6 +11,8 @@
   <script src="https://ajax.googleapis.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js"></script>
   <script async src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui-touch-punch/0.2.3/jquery.ui.touch-punch.min.js"></script>
   <script src="https://ko-fi.com/widgets/widget_2.js"></script>
+  <script>window.XERAFIN_ENV = '__XERAFIN_ENV__';</script>
+  <script src="js/core.features.js?v=20261221"></script>
   <script src="js/core.xScripts.js?v=20261221"></script>
   <!-- Bootstrap code -->
   <link rel="stylesheet" href="vendor/bootstrap/css/bootstrap.css">
@@ -23,6 +25,7 @@
   <link href="styles/paginStyles.css?v=1" rel="stylesheet" type="text/css" />
   <link href="styles/prefs.css?v=1" rel="stylesheet" type="text/css" />
   <link href="styles/overview.css?v=1" rel="stylesheet" type="text/css" />
+  <link href="styles/alphashark.css?v=1" rel="stylesheet" type="text/css" />
   <script src="js/proto.js?v=20261221"></script>
   <script src="js/util.general.js?v=20261221"></script>
 <script>
@@ -357,6 +360,10 @@ function appendDebugLog(input){
         $('#homeLayer').fadeTo(300,0.01,function(){
           $('#homeLayer').hide().remove();
           $('#mainNav').html(responseData);
+          if (window.xerafinFeatures && window.xerafinFeatures.enabled('alphashark') &&
+              typeof addAlphasharkNavbarItem === 'function') {
+            addAlphasharkNavbarItem();
+          }
           window.scrollTo(0,0);
           $('body').css({'margin-top':'60px'});
           $('#mainLayer').css('opacity','0').fadeTo(500,1,function(){

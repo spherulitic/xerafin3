@@ -222,6 +222,7 @@ XeraOverviewManager.prototype = {
 
   launchApp:function(id, name, app){
     var self = this;
+    app = normalizeAppIndex(app, self.activeApps.length);
     let x = new Function('d',self.activeApps[app][1]+'(d)');
     if (id!==undefined) {this.setCurrentQuizid(id);}
     else {this.setCurrentQuizid(-1);}
@@ -802,6 +803,7 @@ XeraOverviewManager.prototype = {
     if (this.data.lexicon.initialized) {
       xerafin.error.log.add('Default Lexicon Set','comment');
       xerafin.error.log.add(this.data.lexicon,'JSON');
+      this.stSrc.defaultActivity = normalizeAppIndex(this.stSrc.defaultActivity, this.activeApps.length);
       this.setGoApps();
       this.setGoAction({'context':'SEARCH','value':this.stSrc.defaultActivity});
       this.setGoAction({'context':'MY','value':this.stSrc.defaultActivity});
