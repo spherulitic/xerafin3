@@ -72,20 +72,15 @@ SlothInputs.prototype = {
 	},
 	setEvents: function(){
 		let self=this;
-		$(this.input).on('keypress',function(e){
-			if (e.which === 13) {
+		$(this.input).on('keydown',function(e){
+			let original = e.originalEvent || e;
+			if (e.isComposing || original.isComposing) {return;}
+			let key = (typeof e.key === 'string') ? e.key : original.key;
+			if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
 				e.preventDefault();
 				self.validateInput();
 			}
 		});
-		if (!isMobile()){
-			$(this.input).on('keypress',function(e){
-				if (e.which==32){
-					e.preventDefault();
-					self.validateInput();
-				}
-			});
-		}
 	},
 	validateInput: function(){
 		let x = $(this.input).val().toUpperCase();
