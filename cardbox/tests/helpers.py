@@ -50,18 +50,19 @@ def make_db(rows, cleared_until=0, next_added=()):
 
 
 @contextmanager
-def request_for(con, closet=10, sched_version=0):
+def request_for(con, closet=10, sched_version=0, path="/newQuiz", json=None):
     # ``app`` registers close_sqlite as a teardown handler, which closes g.con
     # when the request context pops. Tests own the connection (and an in-memory
     # one cannot be reopened), so suppress teardown for the duration.
     saved = app.teardown_request_funcs.get(None, [])
     app.teardown_request_funcs[None] = []
     try:
-        with app.test_request_context("/newQuiz", json={}):
+        with app.test_request_context(path, json={} if json is None else json):
             g.uuid = "test-user"
             g.name = "Test"
             g.closet = closet
             g.schedVersion = sched_version
+            g.headers = {}
             g.con = con
             g.cur = con.cursor()
             yield

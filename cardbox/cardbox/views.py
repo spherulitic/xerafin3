@@ -385,6 +385,21 @@ def getQuestions():
   rescheduled = bool(params.get("rescheduled", False))
   lock = params.get("lock", False)
 
+  # Optional targeted unlock for prefetched questions that were never played.
+  releaseAlphas = params.get("releaseAlphas", [])
+  if isinstance(releaseAlphas, list):
+    seen = set()
+    for alpha in releaseAlphas:
+      if not isinstance(alpha, str) or not alpha or alpha in seen:
+        continue
+      seen.add(alpha)
+      checkOut(alpha, False)
+
+  numQuestions = int(numQuestions)
+  if numQuestions <= 0:
+    result["eof"] = False
+    return jsonify(result)
+
   # getQuestionsFromCardbox returns something like { "ALPHAGRAM": [WORD, WORD, WORD] }
   # FYI - the None here is to filter on question length, which is currently disabled
   questions = getQuestionsFromCardbox(numQuestions, cardbox, None,
