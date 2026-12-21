@@ -2,12 +2,12 @@
   "chat": "1.1.10",
   "keycloak": "1.0.1",
   "cron": "1.0.11",
-  "frontend": "1.0.53",
+  "frontend": "1.0.54",
   "lexicon": "1.0.20",
   "lexicon-loader": "1.0.7",
   "login": "1.0.25",
-  "quiz": "1.0.34",
+  "quiz": "1.0.35",
   "stats": "1.0.26",
   "sloth": "1.0.15",
-  "cardbox": "1.0.42"
+  "cardbox": "1.0.43"
 }
