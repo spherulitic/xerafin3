@@ -166,6 +166,10 @@ function addAlphasharkNavbarItem() {
   var link = document.createElement('a');
   link.href = '#';
   link.textContent = 'Alphashark';
+  var newTag = document.createElement('span');
+  newTag.style.color = 'red';
+  newTag.textContent = '\u00a0NEW!';
+  link.appendChild(newTag);
   link.onclick = function (event) {
     if (event) { event.preventDefault(); }
     if (typeof overview !== 'undefined' && overview &&

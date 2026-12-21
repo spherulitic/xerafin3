@@ -149,10 +149,12 @@ test('adds an Alphashark navbar item before Widgets and starts via the Go path',
     w.addAlphasharkNavbarItem();
     const items = Array.from(menu.children).map(function (li) { return li.textContent; });
     assert.deepStrictEqual(items,
-      ['Basic Quiz', 'Subword Sloth!', 'Wall of Words', 'Cardbox Invaders', 'Alphashark', 'Widgets']);
+      ['Basic Quiz', 'Subword Sloth!', 'Wall of Words', 'Cardbox Invaders', 'Alphashark\u00a0NEW!', 'Widgets']);
     assert.strictEqual(w.document.querySelectorAll('#navAlphashark').length, 1);
+    const navLink = w.document.querySelector('#navAlphashark a');
+    assert.strictEqual(navLink.querySelector('span').style.color, 'red');
 
-    w.document.querySelector('#navAlphashark a').click();
+    navLink.click();
     assert.deepStrictEqual(JSON.parse(JSON.stringify(calls)), [
       ['setGoAction', { context: 'MY', value: 3 }],
       ['update', 'MY_GO_SET_DEFAULT', 3],
