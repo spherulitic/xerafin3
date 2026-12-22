@@ -5,6 +5,7 @@ const { JSDOM } = require('jsdom');
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { AlphasharkRenderer } = require('../html/js/alphasharkRenderer.js');
+const { AlphasharkLayout } = require('../html/js/alphasharkLayout.js');
 const { ALPHASHARK_ASSET_MANIFEST } = require('../html/js/alphasharkAssets.js');
 const { makeCanvasContext } = require('./support');
 
@@ -345,7 +346,7 @@ test('pause, game-over, and ended states draw their overlays', function () {
                                 sharks: [], finished: [] });
   renderer.render(10);
   assert.ok(texts(ctx).includes('PAUSED'));
-  assert.ok(texts(ctx).includes('Take a breath.'));
+  assert.ok(texts(ctx).includes('Click Resume to continue.'));
 
   ctx.ops.length = 0;
   renderer.setPreviewSnapshot({ status: 'game-over', lives: 0, score: 120, streak: 0,
@@ -353,12 +354,38 @@ test('pause, game-over, and ended states draw their overlays', function () {
   renderer.render(20);
   assert.ok(texts(ctx).includes('GAME OVER'));
   assert.ok(texts(ctx).includes('Score: 120'));
+  assert.ok(texts(ctx).includes('Press Enter to play again'));
 
   ctx.ops.length = 0;
   renderer.setPreviewSnapshot({ status: 'ended', lives: 2, score: 40, streak: 0,
                                 sharks: [], finished: [] });
   renderer.render(30);
   assert.ok(texts(ctx).includes('GAME ENDED'));
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'quiz-complete', lives: 2, score: 80, streak: 1,
+                                sharks: [], finished: [] });
+  renderer.render(40);
+  assert.ok(texts(ctx).includes('QUIZ COMPLETE'));
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'victory', lives: 2, score: 900, streak: 4,
+                                maxWaves: 25, sharks: [], finished: [] });
+  renderer.render(50);
+  assert.ok(texts(ctx).includes('VICTORY!'));
+  assert.ok(texts(ctx).includes('25 waves cleared!'));
+});
+
+test('resize invokes the optional onResize callback even when tooSmall does not change', function () {
+  const calls = [];
+  const { renderer } = makeRenderer({
+    onResize: function (layout) { calls.push(layout.arenaCss.width); }
+  });
+  const initial = calls.length;
+  renderer.resize(800, 600, 1);
+  renderer.resize(900, 600, 1);
+  assert.ok(calls.length >= initial + 2);
+  assert.strictEqual(calls[calls.length - 1], 900);
 });
 
 test('the renderer script loads before its sibling layout/assets scripts without require', function () {
@@ -415,6 +442,10 @@ test('accepted, solved, and missed events create effects that expire', function 
   assert.ok(types.includes('projectile'));
   assert.ok(types.includes('burst'));
   assert.ok(types.includes('miss'));
+  assert.ok(types.includes('swallow'));
+  const swallow = renderer.effects.find(function (effect) { return effect.type === 'swallow'; });
+  assert.ok(swallow.toX + 105 * 1.67 <= AlphasharkLayout.LOGICAL_WIDTH,
+            'scaled shark snout stays inside the arena');
 
   renderer.render(1100);
   assert.ok(ctx.ops.some(function (op) { return op.op === 'stroke'; }));
@@ -423,6 +454,11 @@ test('accepted, solved, and missed events create effects that expire', function 
     return op.op === 'fillRect' && typeof op.style === 'string' &&
            op.style.indexOf('rgba(220, 20, 60') === 0;
   }));
+  ctx.ops.length = 0;
+  renderer.render(1400);
+  assert.ok(fills(ctx).includes('#1a0a10'), 'open mouth interior is drawn');
+  assert.ok(fills(ctx).includes('#f4fbff'), 'teeth are drawn');
+  renderer.render(1800);
 
   renderer.render(2000);
   assert.deepStrictEqual(renderer.effects, []);

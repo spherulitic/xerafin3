@@ -130,28 +130,72 @@ test('workload, crossing time, wave sizes, and difficulty curves use the agreed 
   assert.strictEqual(AlphasharkScheduler.workloadFor(5, 6, cfg), 42);
   assert.strictEqual(AlphasharkScheduler.workloadFor(7, 6, cfg), 60);
 
-  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg), 6625);
-  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg), 10563);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg), 18281);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg), 23203);
   assert.ok(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg) >
             AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg));
 
   const wave1 = AlphasharkScheduler.difficultyForWave(1, cfg);
-  assert.strictEqual(wave1.maxWorkload, 18);
+  assert.strictEqual(wave1.maxWorkload, 36);
+  assert.strictEqual(wave1.minBoardWorkload, 18);
   assert.strictEqual(wave1.preferredMaxSolutions, 2);
-  assert.strictEqual(wave1.targetWorkload, 8);
-  assert.strictEqual(wave1.spawnIntervalMs, 3200);
+  assert.strictEqual(wave1.targetWorkload, 16);
+  assert.strictEqual(wave1.spawnIntervalMs, 10000);
   assert.strictEqual(wave1.speedMultiplier, 1.25);
+  assert.strictEqual(cfg.initialSpawnCount, 2);
 
   const wave4 = AlphasharkScheduler.difficultyForWave(4, cfg);
-  assert.strictEqual(wave4.maxWorkload, 36);
+  assert.strictEqual(wave4.maxWorkload, 54);
+  assert.strictEqual(wave4.minBoardWorkload, 30);
   assert.strictEqual(wave4.preferredMaxSolutions, 5);
-  assert.strictEqual(wave4.targetWorkload, 29);
-  assert.strictEqual(wave4.spawnIntervalMs, 2150);
+  assert.strictEqual(wave4.targetWorkload, 37);
+  assert.strictEqual(wave4.spawnIntervalMs, 8950);
 
   const late = AlphasharkScheduler.difficultyForWave(9, cfg);
-  assert.strictEqual(late.maxWorkload, 66);
-  assert.strictEqual(late.spawnIntervalMs, cfg.minSpawnIntervalMs);
+  assert.strictEqual(late.maxWorkload, 84);
+  assert.strictEqual(late.minBoardWorkload, 50);
+  assert.strictEqual(late.spawnIntervalMs, 7200);
   assert.strictEqual(late.speedMultiplier, cfg.minSpeedMultiplier);
+  const wave20 = AlphasharkScheduler.difficultyForWave(20, cfg);
+  assert.strictEqual(wave20.spawnIntervalMs, 3350);
+  const capped = AlphasharkScheduler.difficultyForWave(30, cfg);
+  assert.strictEqual(capped.spawnIntervalMs, cfg.minSpawnIntervalMs);
+  assert.strictEqual(capped.maxWorkload, cfg.maxWorkload);
+  assert.strictEqual(capped.minBoardWorkload, cfg.maxMinBoardWorkload);
+  assert.strictEqual(cfg.maxWaves, 25);
+});
+
+test('maxWaves ends the run as a victory without requesting another wave', async function () {
+  const harness = makeHarness([
+    makeQuestion('ABCDEF', 1),
+    makeQuestion('GHIJKL', 1),
+    makeQuestion('MNOPQR', 1)
+  ], {
+    config: { waveBaseSize: 1, waveSizeGrowth: 0, maxWaveSize: 1, maxWaves: 2 }
+  });
+
+  await harness.scheduler.beginNextWave();
+  const first = await completeWave(harness);
+  assert.strictEqual(first.waveComplete, true);
+  assert.strictEqual(first.done, false);
+  assert.strictEqual(first.wave, 1);
+
+  const wave2 = await harness.scheduler.beginNextWave();
+  assert.strictEqual(wave2.started, true);
+  assert.strictEqual(wave2.wave, 2);
+  const second = await completeWave(harness);
+  assert.strictEqual(second.waveComplete, true);
+  assert.strictEqual(second.done, true);
+  assert.strictEqual(second.reason, 'victory');
+  assert.strictEqual(second.completionReason, 'victory');
+  assert.strictEqual(harness.scheduler.complete, true);
+  assert.strictEqual(harness.scheduler.completionReason, 'victory');
+  assert.deepStrictEqual(harness.adapter.requestedSizes, [1, 1]);
+  assert.strictEqual(harness.adapter.allQuestions.length, 1, 'no wave 3 request');
+
+  const after = harness.scheduler.tick(0);
+  assert.strictEqual(after.done, true);
+  assert.strictEqual(after.reason, 'done');
 });
 
 test('loads one locked wave at a time and progresses 4 -> 6 questions', async function () {
@@ -196,14 +240,15 @@ test('early waves prefer lower-work sharks and scale crossing time by workload',
       const b = medium.scheduler.tick(0);
       assert.strictEqual(a.spawned.ok, true);
       assert.strictEqual(b.spawned.ok, true);
-      assert.ok(b.travelMs > a.travelMs * 1.5,
+      assert.ok(b.travelMs > a.travelMs * 1.25 &&
+                b.travelMs - a.travelMs > 3000,
                 'two-solution shark gets materially more time');
-      assert.strictEqual(a.travelMs, 6625);
-      assert.strictEqual(b.travelMs, 10563);
+      assert.strictEqual(a.travelMs, 18281);
+      assert.strictEqual(b.travelMs, 23203);
     });
 });
 
-test('wave-1 selection prefers a low-work question over a heavier preferred one', async function () {
+test('wave-1 selection targets the higher workload and opens with a pair', async function () {
   const harness = makeHarness([
     makeQuestion('ABCDEF', 2),
     makeQuestion('GHIJKL', 1),
@@ -212,14 +257,17 @@ test('wave-1 selection prefers a low-work question over a heavier preferred one'
   await harness.scheduler.beginNextWave();
   const first = harness.scheduler.tick(0);
   assert.strictEqual(first.spawned.ok, true);
-  assert.strictEqual(first.spawned.question.alpha, 'GHIJKL');
-  assert.strictEqual(first.workload, 6);
-  assert.strictEqual(first.travelMs, 6625);
+  assert.strictEqual(first.spawned.question.alpha, 'ABCDEF');
+  assert.strictEqual(first.workload, 15);
+  assert.strictEqual(first.travelMs, 23203);
+  assert.strictEqual(harness.scheduler.cooldownMs, 0,
+                     'second opening shark is allowed immediately');
 
-  solveAll(harness.engine);
-  const second = harness.scheduler.tick(100000);
+  const second = harness.scheduler.tick(0);
   assert.strictEqual(second.spawned.ok, true);
-  assert.strictEqual(second.spawned.question.alpha, 'ABCDEF');
+  assert.strictEqual(second.spawned.question.alpha, 'GHIJKL');
+  assert.ok(harness.scheduler.cooldownMs > 0,
+            'normal cooldown resumes after the opening pair');
 });
 
 test('EOPRST is delayed until the board clears, then gets a solo full-time crossing', async function () {
@@ -240,7 +288,7 @@ test('EOPRST is delayed until the board clears, then gets a solo full-time cross
   assert.strictEqual(solo.spawned.ok, true);
   assert.strictEqual(solo.spawned.question.alpha, 'EOPRST');
   assert.strictEqual(solo.workload, 60);
-  assert.strictEqual(solo.travelMs, 30250);
+  assert.strictEqual(solo.travelMs, 47813);
 
   solveAll(harness.engine);
   const done = harness.scheduler.tick(0);
@@ -260,38 +308,39 @@ test('a pool containing only a hard question still spawns it without deadlock', 
   assert.strictEqual(harness.engine.getSnapshot().sharks.length, 1);
 });
 
-test('concurrent workload is capped and partial/solved progress frees capacity', async function () {
+test('concurrent workload is capped and partial progress frees capacity', async function () {
   const questions = [
-    makeQuestion('ABCDEF', 1),
-    makeQuestion('GHIJKL', 1),
-    makeQuestion('MNOPQR', 1),
-    makeQuestion('STUVWX', 1)
+    makeQuestion('ABCDEF', 2),
+    makeQuestion('ABCDEG', 2),
+    makeQuestion('ABCDEH', 2),
+    makeQuestion('ABCDEI', 2)
   ];
   const harness = makeHarness(questions);
   await harness.scheduler.beginNextWave();
 
   assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
-  assert.strictEqual(harness.scheduler.tick(100000).spawned.ok, true);
-  assert.strictEqual(harness.scheduler.tick(100000).spawned.ok, true);
+  assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
+  assert.strictEqual(harness.engine.getSnapshot().sharks.length, 2);
+  assert.strictEqual(harness.scheduler.cooldownMs, 10000);
+
   const blocked = harness.scheduler.tick(100000);
   assert.strictEqual(blocked.spawned, null);
   assert.strictEqual(blocked.reason, 'no-space');
-  assert.strictEqual(harness.engine.getSnapshot().sharks.length, 3);
+  assert.strictEqual(harness.engine.getSnapshot().sharks.length, 2);
 
   const lanes = harness.engine.getSnapshot().sharks.map(function (shark) { return shark.lane; });
-  assert.deepStrictEqual(lanes, [0, 1, 2]);
+  assert.deepStrictEqual(lanes, [0, 1]);
   const blockedWorkload = harness.engine.getSnapshot().sharks.reduce(function (sum, shark) {
     return sum + AlphasharkScheduler.workloadFor(shark.remaining.length, shark.alpha.length);
   }, 0);
-  assert.strictEqual(blockedWorkload, 18);
+  assert.strictEqual(blockedWorkload, 30);
 
   const partial = harness.engine.getSnapshot().sharks[0];
   harness.engine.submitWord(partial.remaining[0]);
-  solveAll(harness.engine);
-
   const afterFree = harness.scheduler.tick(0);
   assert.strictEqual(afterFree.spawned.ok, true);
-  assert.strictEqual(afterFree.spawned.question.alpha, 'STUVWX');
+  assert.strictEqual(afterFree.spawned.question.alpha, 'ABCDEH');
+  assert.strictEqual(afterFree.workload, 15);
   const finalLanes = harness.engine.getSnapshot().sharks.map(function (shark) { return shark.lane; });
   assert.strictEqual(new Set(finalLanes).size, finalLanes.length, 'lanes stay unique');
 });
@@ -315,23 +364,74 @@ test('a duplicate active alphagram is not spawned a second time', async function
   assert.strictEqual(second.spawned.question.alpha, 'ABCDEF');
 });
 
+test('clearing the board shortens the remaining cooldown to a short pause', async function () {
+  const harness = makeHarness([
+    makeQuestion('ABCDEF', 1),
+    makeQuestion('GHIJKL', 1)
+  ], { config: { initialSpawnCount: 0, baseMinBoardWorkload: 0 } });
+  await harness.scheduler.beginNextWave();
+  assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
+  assert.strictEqual(harness.scheduler.cooldownMs, 10000);
+
+  // While the shark is still active the full spawn interval remains.
+  assert.strictEqual(harness.scheduler.tick(16).spawned, null);
+  assert.strictEqual(harness.scheduler.cooldownMs, 9984);
+
+  solveAll(harness.engine);
+  const shortPause = harness.scheduler.tick(16);
+  assert.strictEqual(shortPause.spawned, null);
+  assert.strictEqual(shortPause.reason, 'cooldown');
+  assert.strictEqual(harness.scheduler.cooldownMs,
+                     harness.scheduler.config.emptyBoardPauseMs);
+
+  assert.strictEqual(harness.scheduler.tick(999).spawned, null);
+  assert.strictEqual(harness.scheduler.cooldownMs, 1);
+  assert.strictEqual(harness.scheduler.tick(1).spawned.ok, true);
+});
+
+test('below-minimum board workload shortens the cooldown toward the target floor',
+  async function () {
+    const harness = makeHarness([
+      makeQuestion('ABCDEF', 1),
+      makeQuestion('ABCDEG', 1),
+      makeQuestion('ABCDEH', 1)
+    ]);
+    await harness.scheduler.beginNextWave();
+    assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
+    assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
+    assert.strictEqual(harness.engine.getSnapshot().sharks.length, 2);
+    assert.strictEqual(harness.scheduler.cooldownMs, 10000);
+
+    // 2 one-solution sharks = 12 workload, below wave 1's 18-work floor.
+    const shortened = harness.scheduler.tick(16);
+    assert.strictEqual(shortened.spawned, null);
+    assert.strictEqual(shortened.reason, 'cooldown');
+    assert.strictEqual(harness.scheduler.cooldownMs,
+                       harness.scheduler.config.lowWorkloadPauseMs);
+    const pause = harness.scheduler.config.lowWorkloadPauseMs;
+    assert.strictEqual(harness.scheduler.tick(pause - 1).spawned, null);
+    const third = harness.scheduler.tick(1);
+    assert.strictEqual(third.spawned.ok, true);
+    assert.strictEqual(harness.engine.getSnapshot().sharks.length, 3);
+  });
+
 test('pause freezes the spawn cooldown and resumes without losing the wave', async function () {
   const harness = makeHarness([
     makeQuestion('ABCDEF', 1),
     makeQuestion('GHIJKL', 1)
-  ]);
+  ], { config: { initialSpawnCount: 0 } });
   await harness.scheduler.beginNextWave();
   assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
-  assert.strictEqual(harness.scheduler.cooldownMs, 3200);
+  assert.strictEqual(harness.scheduler.cooldownMs, 10000);
 
   harness.engine.pause();
   const paused = harness.scheduler.tick(100000);
   assert.strictEqual(paused.spawned, null);
   assert.strictEqual(paused.reason, 'inactive');
-  assert.strictEqual(harness.scheduler.cooldownMs, 3200);
+  assert.strictEqual(harness.scheduler.cooldownMs, 10000);
 
   harness.engine.resume();
-  assert.strictEqual(harness.scheduler.tick(3199).spawned, null);
+  assert.strictEqual(harness.scheduler.tick(9999).spawned, null);
   assert.strictEqual(harness.scheduler.cooldownMs, 1);
   assert.strictEqual(harness.scheduler.tick(1).spawned.ok, true);
 });

@@ -66,8 +66,12 @@ function alphasharkCopyShark(shark) {
 function AlphasharkEngine(options) {
   options = options || {};
   this.config = {
-    wordPointsPerLetter: alphasharkNonNegative(options.wordPointsPerLetter, 10),
-    completionBonusPerSolution: alphasharkNonNegative(options.completionBonusPerSolution, 25),
+    // Each accepted solution is worth a flat wordPoints. Solving a shark adds
+    // wordLength² (times completionBonusPerLengthSquared) plus the streak
+    // bonus, making length the dominant scoring factor.
+    wordPoints: alphasharkNonNegative(options.wordPoints, 10),
+    completionBonusPerLengthSquared: alphasharkNonNegative(
+      options.completionBonusPerLengthSquared, 1),
     streakBonus: alphasharkNonNegative(options.streakBonus, 5)
   };
   this.startingLives = alphasharkPositiveInt(options.lives, 3);
@@ -208,7 +212,7 @@ AlphasharkEngine.prototype = {
     var answerIndex = target.remaining.indexOf(word);
     target.remaining.splice(answerIndex, 1);
     target.typedAnswers.push(word);
-    this.score += word.length * this.config.wordPointsPerLetter;
+    this.score += this.config.wordPoints;
 
     var remaining = target.remaining.length;
     var solved = remaining === 0;
@@ -241,7 +245,8 @@ AlphasharkEngine.prototype = {
       this.finished.push(target);
 
       this.streak += 1;
-      this.score += this.config.completionBonusPerSolution * target.answers.length +
+      this.score += target.alpha.length * target.alpha.length *
+                     this.config.completionBonusPerLengthSquared +
                      this.config.streakBonus * this.streak;
       result.score = this.score;
       result.streak = this.streak;

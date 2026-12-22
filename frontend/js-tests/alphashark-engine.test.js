@@ -73,7 +73,7 @@ test('a shark requires every solution and reports partial and duplicate words', 
   assert.strictEqual(result.accepted, true);
   assert.strictEqual(result.solved, false);
   assert.strictEqual(result.remaining, 2);
-  assert.strictEqual(result.score, 60);
+  assert.strictEqual(result.score, 10);
   assert.strictEqual(result.word, 'POSTER');
 
   let snapshot = engine.getSnapshot();
@@ -92,13 +92,13 @@ test('a shark requires every solution and reports partial and duplicate words', 
   assert.strictEqual(result.accepted, true);
   assert.strictEqual(result.solved, false);
   assert.strictEqual(result.remaining, 1);
-  assert.strictEqual(result.score, 120);
+  assert.strictEqual(result.score, 20);
 
   result = engine.submitWord('REPOTS');
   assert.strictEqual(result.accepted, true);
   assert.strictEqual(result.solved, true);
   assert.strictEqual(result.remaining, 0);
-  assert.strictEqual(result.score, 260); // 3 * 60 word points + 3 * 25 bonus + 1 * 5 streak
+  assert.strictEqual(result.score, 71); // 3 * 10 words + 6² completion + 1 * 5 streak
   assert.strictEqual(result.streak, 1);
 
   snapshot = engine.getSnapshot();
@@ -178,7 +178,7 @@ test('reaching the player emits each miss once and game-over once at zero lives'
   assert.strictEqual(missed[0].lives, 1);
   assert.strictEqual(missed[1].lives, 0);
   assert.strictEqual(events[2].lives, 0);
-  assert.strictEqual(events[2].score, 40);
+  assert.strictEqual(events[2].score, 20);
 
   const snapshot = engine.getSnapshot();
   assert.strictEqual(snapshot.status, 'game-over');
@@ -237,8 +237,8 @@ test('pause freezes movement and reset clears the game', function () {
 test('score and streak rewards accumulate and reset on a miss', function () {
   const engine = new AlphasharkEngine({
     lives: 3,
-    wordPointsPerLetter: 10,
-    completionBonusPerSolution: 25,
+    wordPoints: 10,
+    completionBonusPerLengthSquared: 1,
     streakBonus: 5
   });
   engine.start();
@@ -252,19 +252,19 @@ test('score and streak rewards accumulate and reset on a miss', function () {
     questionId: 'c', alpha: 'EF', answers: ['EF'], lane: 2, travelMs: 1000
   });
 
-  assert.strictEqual(engine.submitWord('AB').score, 20);
+  assert.strictEqual(engine.submitWord('AB').score, 10);
   let result = engine.submitWord('BA');
-  assert.strictEqual(result.score, 95);
+  assert.strictEqual(result.score, 29); // 2 * 10 words + 2² completion + 5 streak
   assert.strictEqual(result.streak, 1);
 
   result = engine.submitWord('CD');
-  assert.strictEqual(result.score, 150);
+  assert.strictEqual(result.score, 53); // + 10 word + 2² completion + 2 * 5 streak
   assert.strictEqual(result.streak, 2);
 
   engine.tick(1000);
   assert.strictEqual(engine.lives, 2);
   assert.strictEqual(engine.streak, 0);
-  assert.strictEqual(engine.score, 150);
+  assert.strictEqual(engine.score, 53);
 });
 
 test('snapshots are detached from the live game state', function () {

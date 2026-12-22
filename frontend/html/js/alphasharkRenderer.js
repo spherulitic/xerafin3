@@ -137,6 +137,7 @@
     this.onFrame = (typeof options.onFrame === 'function') ? options.onFrame : null;
     this.onTooSmallChange = (typeof options.onTooSmallChange === 'function')
       ? options.onTooSmallChange : null;
+    this.onResize = (typeof options.onResize === 'function') ? options.onResize : null;
     this.assetManifest = options.assetManifest || Manifest;
     this.ImageCtor = options.Image ||
       ((typeof Image === 'function') ? Image : null);
@@ -307,9 +308,22 @@
 
     _addMissEffect: function (event, now) {
       var pos = this._positionForEvent(event);
+      var style = this._styleForEvent(event);
       this.effects.push({
         type: 'miss', start: now, duration: 520,
         x: pos.x, y: pos.y
+      });
+      // The shark lunges from its last position and briefly covers the
+      // submersible as it swallows it (then reveals the next life's vessel).
+      this.effects.push({
+        type: 'swallow', start: now, duration: 950,
+        fromX: pos.x, fromY: pos.y,
+        // Leave enough room for the scaled shark's snout and open mouth to
+        // stay inside the right edge of the arena while it covers the vessel.
+        toX: Layout.LOGICAL_WIDTH - 200,
+        toY: Layout.LOGICAL_HEIGHT / 2,
+        style: style,
+        seed: Number(event.sharkId) || 1
       });
       this.effects.push({
         type: 'burst', start: now, duration: 380,
@@ -362,6 +376,7 @@
         this._lastTooSmall = this.layout.tooSmall;
         if (this.onTooSmallChange) { this.onTooSmallChange(this.layout.tooSmall, this.layout); }
       }
+      if (this.onResize) { this.onResize(this.layout); }
       return this.layout;
     },
 
@@ -407,6 +422,7 @@
       this.onFrame = null;
       this.snapshotProvider = null;
       this.onTooSmallChange = null;
+      this.onResize = null;
       this._lastSnapshot = null;
       this.effects = [];
       this._sharkPositions = {};
@@ -684,11 +700,12 @@
       ctx.restore();
     },
 
-    _drawSharkBody: function (ctx, x, y, style, now, phaseSeed) {
+    _drawSharkBody: function (ctx, x, y, style, now, phaseSeed, scale, mouthOpen) {
       var sway = Math.sin(now / 180 + (Number(phaseSeed) || 0)) * 5;
 
       ctx.save();
       ctx.translate(x, y);
+      if (scale && scale !== 1) { ctx.scale(scale, scale); }
       ctx.lineJoin = 'round';
       ctx.strokeStyle = '#061720';
       ctx.lineWidth = 4;
@@ -761,10 +778,53 @@
       ctx.moveTo(26, -8);
       ctx.quadraticCurveTo(21, 2, 26, 12);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(100, 3);
-      ctx.quadraticCurveTo(88, 12, 78, 8);
-      ctx.stroke();
+      var open = (typeof mouthOpen === 'number') ? clamp01(mouthOpen) : 0;
+      if (open > 0.02) {
+        // Open jaw with a dark interior and two rows of triangular teeth.
+        ctx.save();
+        ctx.fillStyle = '#1a0a10';
+        ctx.beginPath();
+        ctx.moveTo(104, 1);
+        ctx.quadraticCurveTo(86, -2 - 4 * open, 60, -6 - 12 * open);
+        ctx.quadraticCurveTo(56, 4, 62, 8 + 18 * open);
+        ctx.quadraticCurveTo(84, 8 + 6 * open, 104, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#061720';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f4fbff';
+        for (var t = 0; t < 4; t++) {
+          var ux = 96 - t * 10;
+          var uy = -1 - open * (3 + t * 2.5);
+          var tip = uy + 6 + open * 4;
+          ctx.beginPath();
+          ctx.moveTo(ux + 4, uy);
+          ctx.lineTo(ux, uy + 0.8);
+          ctx.lineTo(ux + 1.8, tip);
+          ctx.closePath();
+          ctx.fill();
+        }
+        for (var b = 0; b < 3; b++) {
+          var lx = 92 - b * 10;
+          var ly = 5 + open * (4 + b * 3);
+          var ltip = ly - 6 - open * 3;
+          ctx.beginPath();
+          ctx.moveTo(lx + 4, ly);
+          ctx.lineTo(lx, ly - 0.5);
+          ctx.lineTo(lx + 1.8, ltip);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      else {
+        ctx.beginPath();
+        ctx.moveTo(100, 3);
+        ctx.quadraticCurveTo(88, 12, 78, 8);
+        ctx.stroke();
+      }
 
       // Pectoral fin.
       ctx.beginPath();
@@ -882,6 +942,39 @@
           }
           ctx.restore();
         }
+        else if (effect.type === 'swallow') {
+          var sp = clamp01((now - effect.start) / effect.duration);
+          var sx, sy, scale, alpha, mouth;
+          if (sp < 0.38) {
+            var lunge = easeOut(sp / 0.38);
+            var glide = lunge * lunge * (3 - 2 * lunge);
+            sx = effect.fromX + (effect.toX - effect.fromX) * lunge;
+            sy = effect.fromY + (effect.toY - effect.fromY) * glide;
+            scale = 1 + 0.55 * lunge;
+            alpha = 1;
+            mouth = lunge;
+          }
+          else if (sp < 0.78) {
+            sx = effect.toX;
+            sy = effect.toY;
+            var hold = (sp - 0.38) / 0.40;
+            scale = 1.55 + Math.sin(hold * Math.PI) * 0.12;
+            alpha = 1;
+            mouth = 0.9 + Math.sin(hold * Math.PI) * 0.1;
+          }
+          else {
+            var leave = (sp - 0.78) / 0.22;
+            sx = effect.toX + 18 * leave;
+            sy = effect.toY - 12 * leave;
+            scale = 1.67 - 0.9 * leave;
+            alpha = 1 - leave;
+            mouth = Math.max(0, 1 - leave * 1.5);
+          }
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          this._drawSharkBody(ctx, sx, sy, effect.style, now, effect.seed, scale, mouth);
+          ctx.restore();
+        }
         else if (effect.type === 'miss') {
           var alpha = 1 - p;
           ctx.save();
@@ -900,7 +993,8 @@
 
     _drawOverlays: function (ctx, snapshot, layout) {
       var status = snapshot && snapshot.status;
-      if (status !== 'paused' && status !== 'game-over' && status !== 'ended') {
+      if (status !== 'paused' && status !== 'game-over' && status !== 'ended' &&
+          status !== 'quiz-complete' && status !== 'victory') {
         return;
       }
       var title = '';
@@ -909,21 +1003,31 @@
         ? Number(snapshot.score) : 0;
       if (status === 'paused') {
         title = 'PAUSED';
-        lines = ['Take a breath.'];
+        lines = ['Click Resume to continue.'];
       }
       else if (status === 'game-over') {
         title = 'GAME OVER';
-        lines = ['Score: ' + score];
+        lines = ['Score: ' + score, 'Press Enter to play again'];
+      }
+      else if (status === 'quiz-complete') {
+        title = 'QUIZ COMPLETE';
+        lines = ['Score: ' + score, 'Press Enter to play again'];
+      }
+      else if (status === 'victory') {
+        title = 'VICTORY!';
+        var cleared = (snapshot && Number(snapshot.maxWaves) > 0)
+          ? Number(snapshot.maxWaves) : 25;
+        lines = ['Score: ' + score, cleared + ' waves cleared!', 'Press Enter to play again'];
       }
       else {
         title = 'GAME ENDED';
-        lines = ['Score: ' + score];
+        lines = ['Score: ' + score, 'Press Enter to play again'];
       }
 
       var width = Layout.LOGICAL_WIDTH;
       var height = Layout.LOGICAL_HEIGHT;
-      var panelWidth = 540;
-      var panelHeight = lines.length > 1 ? 220 : 190;
+      var panelWidth = 560;
+      var panelHeight = lines.length <= 1 ? 190 : (lines.length === 2 ? 220 : 260);
       var panelX = (width - panelWidth) / 2;
       var panelY = (height - panelHeight) / 2;
 

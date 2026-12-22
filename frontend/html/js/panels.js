@@ -214,6 +214,10 @@ function panelFunctionLookup(panel){
     case '1_e': initBQ(); break;
     case '1_f': initBQ(); break;
     case '1_g': initWordWall(); break;
+    case '1_h':
+      if (typeof initAlphashark === 'function') { initAlphashark(); }
+      else { initBQ(); }
+      break;
     case '2': startChat(); break;
     case '3': initLeaderboard(); break;
     case '4': showCardboxStats(); break;
