@@ -4,12 +4,37 @@
 // and draws the arena, vessel, sharks, runtime alphagram tags, tier/count
 // indicators, and HUD. It never mutates engine or quiz state.
 (function () {
-  var Layout = (typeof AlphasharkLayout !== 'undefined')
-    ? AlphasharkLayout
-    : require('./alphasharkLayout.js').AlphasharkLayout;
-  var Manifest = (typeof ALPHASHARK_ASSET_MANIFEST !== 'undefined')
-    ? ALPHASHARK_ASSET_MANIFEST
-    : require('./alphasharkAssets.js').ALPHASHARK_ASSET_MANIFEST;
+  // Sibling scripts in the Apps group load in parallel, so resolve these
+  // lazily when the renderer is constructed rather than at script-eval time.
+  // Node tests use require(); browsers use the globals declared by the sibling
+  // scripts.
+  var Layout = null;
+  var Manifest = null;
+
+  function ensureDependencies() {
+    if (!Layout) {
+      if (typeof AlphasharkLayout !== 'undefined') {
+        Layout = AlphasharkLayout;
+      }
+      else if (typeof require === 'function') {
+        Layout = require('./alphasharkLayout.js').AlphasharkLayout;
+      }
+      else {
+        throw new Error('AlphasharkLayout is not loaded');
+      }
+    }
+    if (!Manifest) {
+      if (typeof ALPHASHARK_ASSET_MANIFEST !== 'undefined') {
+        Manifest = ALPHASHARK_ASSET_MANIFEST;
+      }
+      else if (typeof require === 'function') {
+        Manifest = require('./alphasharkAssets.js').ALPHASHARK_ASSET_MANIFEST;
+      }
+      else {
+        Manifest = {};
+      }
+    }
+  }
 
   var TIER_STYLES = {
     palegreen: { fill: '#98fb98', dark: '#3f7f4c', light: '#dcffdc' },
@@ -101,6 +126,7 @@
   }
 
   function AlphasharkRenderer(canvas, options) {
+    ensureDependencies();
     options = options || {};
     this.canvas = canvas || null;
     this.container = options.container || (canvas && canvas.parentNode) || null;

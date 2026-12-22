@@ -1,4 +1,7 @@
 // Alphashark Canvas renderer core (#940).
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { AlphasharkRenderer } = require('../html/js/alphasharkRenderer.js');
@@ -356,6 +359,36 @@ test('pause, game-over, and ended states draw their overlays', function () {
                                 sharks: [], finished: [] });
   renderer.render(30);
   assert.ok(texts(ctx).includes('GAME ENDED'));
+});
+
+test('the renderer script loads before its sibling layout/assets scripts without require', function () {
+  const js = path.join(__dirname, '..', 'html', 'js');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>',
+    { url: 'http://localhost/', runScripts: 'outside-only' });
+  const w = dom.window;
+  try {
+    // This is the browser order that broke when Apps scripts load in parallel:
+    // the renderer evaluates first, with no Node require().
+    assert.doesNotThrow(function () {
+      w.eval(fs.readFileSync(path.join(js, 'alphasharkRenderer.js'), 'utf8'));
+    });
+
+    // The sibling scripts finish loading after the renderer.
+    w.eval(fs.readFileSync(path.join(js, 'alphasharkLayout.js'), 'utf8'));
+    w.eval(fs.readFileSync(path.join(js, 'alphasharkAssets.js'), 'utf8'));
+
+    const ctx = makeCanvasContext();
+    const canvas = makeCanvas(ctx);
+    const renderer = new w.AlphasharkRenderer(canvas, {
+      container: { clientWidth: 800, clientHeight: 600 }
+    });
+    const layout = renderer.resize(800, 600, 1);
+    assert.strictEqual(layout.tooSmall, false);
+    renderer.render(1);
+    assert.ok(texts(ctx).includes('LIVES 3'));
+  } finally {
+    dom.window.close();
+  }
 });
 
 test('accepted, solved, and missed events create effects that expire', function () {
