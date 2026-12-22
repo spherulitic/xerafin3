@@ -5,6 +5,7 @@ const { JSDOM } = require('jsdom');
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { AlphasharkRenderer } = require('../html/js/alphasharkRenderer.js');
+const { AlphasharkLayout } = require('../html/js/alphasharkLayout.js');
 const { ALPHASHARK_ASSET_MANIFEST } = require('../html/js/alphasharkAssets.js');
 const { makeCanvasContext } = require('./support');
 
@@ -442,6 +443,9 @@ test('accepted, solved, and missed events create effects that expire', function 
   assert.ok(types.includes('burst'));
   assert.ok(types.includes('miss'));
   assert.ok(types.includes('swallow'));
+  const swallow = renderer.effects.find(function (effect) { return effect.type === 'swallow'; });
+  assert.ok(swallow.toX + 105 * 1.67 <= AlphasharkLayout.LOGICAL_WIDTH,
+            'scaled shark snout stays inside the arena');
 
   renderer.render(1100);
   assert.ok(ctx.ops.some(function (op) { return op.op === 'stroke'; }));

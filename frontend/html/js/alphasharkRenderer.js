@@ -318,7 +318,9 @@
       this.effects.push({
         type: 'swallow', start: now, duration: 950,
         fromX: pos.x, fromY: pos.y,
-        toX: Layout.LOGICAL_WIDTH - 72,
+        // Leave enough room for the scaled shark's snout and open mouth to
+        // stay inside the right edge of the arena while it covers the vessel.
+        toX: Layout.LOGICAL_WIDTH - 200,
         toY: Layout.LOGICAL_HEIGHT / 2,
         style: style,
         seed: Number(event.sharkId) || 1
