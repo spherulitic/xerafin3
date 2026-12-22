@@ -68,6 +68,7 @@ function Alphashark(quizinfo) {
   this._dyingElapsedMs = 0;
   this._biteElapsedMs = 0;
   this._gameOverAnimationMs = 950;
+  this._biteSplashDelayMs = 500;
   this.lastError = null;
 }
 
@@ -613,7 +614,7 @@ Alphashark.prototype = {
       var biteDt = Number(dt);
       if (!isFinite(biteDt) || biteDt < 0) { biteDt = 0; }
       this._biteElapsedMs += biteDt;
-      if (this._biteElapsedMs >= this._gameOverAnimationMs) {
+      if (this._biteElapsedMs >= this._gameOverAnimationMs + this._biteSplashDelayMs) {
         this._showBiteSplash();
       }
       return;
@@ -1006,7 +1007,7 @@ Alphashark.prototype = {
         laser: 'audio/laserShot.mp3',
         laser2: 'audio/laserShot2.mp3',
         chime: 'audio/chimeMilestone.mp3',
-        pling: 'audio/thePling.mp3'
+        chomp: 'audio/chomp.mp3'
       };
       if (!paths[name]) { return null; }
       try { this._sounds[name] = new Audio(paths[name]); }
@@ -1042,7 +1043,7 @@ Alphashark.prototype = {
         this._playSound('chime');
       }
       else if (type === 'shark-missed') {
-        this._playSound('pling');
+        this._playSound('chomp');
       }
     }
   },

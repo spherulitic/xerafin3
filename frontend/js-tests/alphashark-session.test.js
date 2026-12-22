@@ -552,8 +552,8 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
         if (life < 2) {
           assert.strictEqual(game.state, 'bite');
           assert.strictEqual(game.engine.lives, 2 - life);
-          game.onFrame(1000, now);
-          now += 1000;
+          game.onFrame(1500, now);
+          now += 1500;
           assert.strictEqual(game.state, 'bite-splash');
           w.document.getElementById('alphasharkContinueButton').click();
           assert.strictEqual(game.state, 'active');
@@ -596,6 +596,14 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
     });
     const w = harness.w;
     const game = harness.game;
+    const played = [];
+    w.localStorage.soundEnabled = 'true';
+    w.Audio = function (src) {
+      this.src = src;
+      this.currentTime = 0;
+      this.pause = function () {};
+      this.play = function () { played.push(src); return Promise.resolve(); };
+    };
     try {
       await start(harness);
       game.onFrame(0, 1000);
@@ -606,6 +614,9 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
       assert.strictEqual(game.state, 'bite');
       assert.strictEqual(game.engine.status, 'running');
       assert.strictEqual(game.engine.lives, 2);
+      assert.ok(played.some(function (src) { return src.indexOf('chomp.mp3') !== -1; }),
+                'miss plays the chomp sound');
+      assert.strictEqual(played.some(function (src) { return src.indexOf('thePling') !== -1; }), false);
       const before = game.getRenderSnapshot().sharks[0].progress;
       assert.strictEqual(w.document.getElementById('answerBox').disabled, true);
 
@@ -615,6 +626,10 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
                          'other sharks freeze during the swallow');
 
       game.onFrame(500, 5000);
+      assert.strictEqual(game.state, 'bite', 'swallow animation ends before the pause');
+      game.onFrame(400, 5400);
+      assert.strictEqual(game.state, 'bite', '500ms pause before the bite splash');
+      game.onFrame(100, 5500);
       assert.strictEqual(game.state, 'bite-splash');
       assert.strictEqual(w.document.getElementById('alphasharkStartOverlay').hidden, false);
       assert.strictEqual(w.document.querySelector('.alphasharkBiteSplash h3').textContent,
@@ -626,7 +641,7 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
       assert.strictEqual(w.document.getElementById('rightButton').textContent, 'End');
       assert.strictEqual(w.document.getElementById('rightButton').disabled, false);
 
-      game.onFrame(1000, 6000);
+      game.onFrame(500, 6000);
       assert.strictEqual(game.state, 'bite-splash');
       assert.strictEqual(game.getRenderSnapshot().sharks[0].progress, before);
 

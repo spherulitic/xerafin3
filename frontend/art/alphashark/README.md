@@ -66,3 +66,15 @@ and PNG-compressed.
 The manifest in `frontend/html/js/alphasharkAssets.js` carries paths and
 frame/pivot metadata for all four assets and enables them by default. Missing or
 failed images still fall back to the renderer's procedural drawing.
+
+## Audio
+
+### `frontend/html/audio/chomp.mp3`
+
+- **Source:** Pixabay sound effect (provided by the project maintainer), used
+  under the Pixabay Content License / terms at
+  <https://pixabay.com/service/terms/>.
+- **Use:** Alphashark shark-bite/miss sound. Reuses the existing Alphashark audio
+  hook path (`audio/chomp.mp3`) instead of the shared `thePling.mp3` bell sound.
+- Laser hit sounds remain the shared existing clips for now; a full Alphashark
+  audio pass is tracked separately in #974.
