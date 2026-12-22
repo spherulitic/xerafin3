@@ -7,6 +7,9 @@
   var Layout = (typeof AlphasharkLayout !== 'undefined')
     ? AlphasharkLayout
     : require('./alphasharkLayout.js').AlphasharkLayout;
+  var Manifest = (typeof ALPHASHARK_ASSET_MANIFEST !== 'undefined')
+    ? ALPHASHARK_ASSET_MANIFEST
+    : require('./alphasharkAssets.js').ALPHASHARK_ASSET_MANIFEST;
 
   var TIER_STYLES = {
     palegreen: { fill: '#98fb98', dark: '#3f7f4c', light: '#dcffdc' },
@@ -37,6 +40,17 @@
 
   function isFiniteNumber(value) {
     return typeof value === 'number' && isFinite(value);
+  }
+
+  function clamp01(value) {
+    if (value < 0) { return 0; }
+    if (value > 1) { return 1; }
+    return value;
+  }
+
+  function easeOut(value) {
+    var t = clamp01(value);
+    return 1 - (1 - t) * (1 - t);
   }
 
   function roundedRectPath(ctx, x, y, width, height, radius) {
@@ -97,6 +111,15 @@
     this.onFrame = (typeof options.onFrame === 'function') ? options.onFrame : null;
     this.onTooSmallChange = (typeof options.onTooSmallChange === 'function')
       ? options.onTooSmallChange : null;
+    this.assetManifest = options.assetManifest || Manifest;
+    this.ImageCtor = options.Image ||
+      ((typeof Image === 'function') ? Image : null);
+    this._assetsEnabled = options.loadAssets !== false;
+    this.images = {};
+    this.assetState = {};
+    this.effects = [];
+    this._sharkPositions = {};
+    this._currentTime = null;
     this.previewSnapshot = null;
     this.layout = Layout.computeLayout({ width: 0, height: 0, dpr: 1 });
     this.running = false;
@@ -111,6 +134,7 @@
     this._boundTick = this._tick.bind(this);
     this._boundWindowResize = this.resize.bind(this);
 
+    this._loadAssets();
     this.resize();
   }
 
@@ -133,6 +157,140 @@
 
     clearPreviewSnapshot: function () {
       this.previewSnapshot = null;
+    },
+
+    _loadAssets: function () {
+      if (!this._assetsEnabled || !this.ImageCtor || !this.assetManifest) { return; }
+      var self = this;
+      Object.keys(this.assetManifest).forEach(function (key) {
+        var entry = self.assetManifest[key];
+        if (!entry || !entry.src || entry.enabled === false) {
+          self.assetState[key] = 'fallback';
+          return;
+        }
+        self.assetState[key] = 'loading';
+        try {
+          var img = new self.ImageCtor();
+          img.onload = function () {
+            self.images[key] = img;
+            self.assetState[key] = 'loaded';
+          };
+          img.onerror = function () {
+            delete self.images[key];
+            self.assetState[key] = 'fallback';
+          };
+          img.src = entry.src;
+        }
+        catch (e) {
+          delete self.images[key];
+          self.assetState[key] = 'fallback';
+        }
+      });
+    },
+
+    _now: function () {
+      if (isFiniteNumber(this._currentTime)) { return this._currentTime; }
+      if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+        return performance.now();
+      }
+      return Date.now();
+    },
+
+    handleEvents: function (events, now) {
+      if (!Array.isArray(events)) { return; }
+      var t = isFiniteNumber(now) ? now : this._now();
+      for (var i = 0; i < events.length; i++) {
+        this.handleEvent(events[i], t);
+      }
+    },
+
+    handleEvent: function (event, now) {
+      if (!event || this.destroyed) { return; }
+      var t = isFiniteNumber(now) ? now : this._now();
+      if (event.type === 'word-accepted') {
+        this._addProjectileEffect(event, t);
+      }
+      else if (event.type === 'shark-solved') {
+        this._addSolveEffect(event, t);
+      }
+      else if (event.type === 'shark-missed') {
+        this._addMissEffect(event, t);
+      }
+    },
+
+    _styleForEvent: function (event) {
+      var total = Number(event && event.totalSolutions);
+      if (!isFinite(total) || total < 1) {
+        total = (event && Array.isArray(event.answers)) ? event.answers.length : 1;
+      }
+      var tier = Layout.solutionTier(total);
+      return TIER_STYLES[tier.color] || TIER_STYLES.palegreen;
+    },
+
+    _positionForEvent: function (event, laneFallback) {
+      var id = event ? event.sharkId : null;
+      if (id !== null && typeof id !== 'undefined' && this._sharkPositions[id]) {
+        return this._sharkPositions[id];
+      }
+      var snapshot = this.getSnapshot();
+      var sharks = (snapshot && Array.isArray(snapshot.sharks)) ? snapshot.sharks : [];
+      for (var i = 0; i < sharks.length; i++) {
+        if (sharks[i].id === id) {
+          var placed = Layout.sharkLayout(this.layout, sharks[i], 120);
+          var style = this._styleForEvent(event);
+          return { x: placed.x, y: placed.y, lane: placed.lane,
+                   color: style.fill, light: style.light };
+        }
+      }
+      var lane = Layout.laneGeometry(this.layout,
+        (typeof laneFallback === 'number') ? laneFallback : 0);
+      var fallbackStyle = this._styleForEvent(event);
+      return {
+        x: Layout.LOGICAL_WIDTH - 180,
+        y: lane.centerY,
+        lane: lane.index,
+        color: fallbackStyle.fill,
+        light: fallbackStyle.light
+      };
+    },
+
+    _addProjectileEffect: function (event, now) {
+      var pos = this._positionForEvent(event);
+      var style = this._styleForEvent(event);
+      this.effects.push({
+        type: 'projectile', start: now, duration: 220,
+        fromX: Layout.LOGICAL_WIDTH - 82, fromY: Layout.LOGICAL_HEIGHT / 2,
+        toX: pos.x, toY: pos.y, color: style.fill
+      });
+      this.effects.push({
+        type: 'burst', start: now + 170, duration: 260,
+        x: pos.x, y: pos.y, color: style.fill, light: style.light,
+        count: 8, seed: Number(event.sharkId) || 1, kind: 'hit'
+      });
+    },
+
+    _addSolveEffect: function (event, now) {
+      var pos = this._positionForEvent(event);
+      var style = this._styleForEvent(event);
+      this.effects.push({
+        type: 'burst', start: now, duration: 480,
+        x: pos.x, y: pos.y, color: style.fill, light: style.light,
+        count: 18, seed: Number(event.sharkId) || 1, kind: 'solve'
+      });
+    },
+
+    _addMissEffect: function (event, now) {
+      var pos = this._positionForEvent(event);
+      this.effects.push({
+        type: 'miss', start: now, duration: 520,
+        x: pos.x, y: pos.y
+      });
+      this.effects.push({
+        type: 'burst', start: now, duration: 380,
+        x: Layout.LOGICAL_WIDTH - 68, y: Layout.LOGICAL_HEIGHT / 2,
+        color: '#dc143c', light: '#ffd0d0', count: 10,
+        seed: Number(event.sharkId) || 1, kind: 'miss'
+      });
     },
 
     getSnapshot: function () {
@@ -224,6 +382,10 @@
       this.snapshotProvider = null;
       this.onTooSmallChange = null;
       this._lastSnapshot = null;
+      this.effects = [];
+      this._sharkPositions = {};
+      this.images = {};
+      this._currentTime = null;
     },
 
     _tick: function (now) {
@@ -233,6 +395,7 @@
         dt = Math.max(0, Math.min(100, now - this.lastNow));
       }
       this.lastNow = now;
+      this._currentTime = now;
       if (this.onFrame) {
         try { this.onFrame(dt, now, this); }
         catch (e) {
@@ -249,7 +412,8 @@
 
     render: function (now) {
       if (!this.ctx || !this.canvas) { return; }
-      if (!isFiniteNumber(now)) { now = Date.now(); }
+      if (!isFiniteNumber(now)) { now = this._now(); }
+      this._currentTime = now;
       var snapshot = this.getSnapshot();
       this._lastSnapshot = snapshot;
       this._draw(snapshot, now);
@@ -284,13 +448,19 @@
       this._drawBackground(ctx, now);
       this._drawVessel(ctx, now);
       this._drawSharks(ctx, snapshot, now, layout);
+      this._drawEffects(ctx, now);
       this._drawHud(ctx, snapshot, layout);
+      this._drawOverlays(ctx, snapshot, layout);
       ctx.restore();
     },
 
     _drawBackground: function (ctx, now) {
       var width = Layout.LOGICAL_WIDTH;
       var height = Layout.LOGICAL_HEIGHT;
+      if (this.images.background) {
+        ctx.drawImage(this.images.background, 0, 0, width, height);
+        return;
+      }
       var gradient = ctx.createLinearGradient(0, 0, 0, height);
       gradient.addColorStop(0, '#062f44');
       gradient.addColorStop(0.55, '#0a5a73');
@@ -352,6 +522,19 @@
       var centerY = Layout.LOGICAL_HEIGHT / 2;
       var x = width - 68;
       var bob = Math.sin(now / 900) * 3;
+
+      if (this.images.vessel && this.assetManifest && this.assetManifest.vessel) {
+        var entry = this.assetManifest.vessel;
+        var frames = entry.frames || { width: 160, height: 120 };
+        var anchor = entry.anchor || { x: x, y: centerY };
+        ctx.save();
+        ctx.translate(anchor.x, anchor.y + bob);
+        ctx.drawImage(this.images.vessel, 0, 0, frames.width, frames.height,
+                      -frames.width / 2, -frames.height / 2,
+                      frames.width, frames.height);
+        ctx.restore();
+        return;
+      }
 
       ctx.save();
       ctx.translate(x, centerY + bob);
@@ -440,13 +623,39 @@
         var contentWidth = alphaWidth + gap + countWidth + badgePad * 2;
         var labelWidth = Layout.labelWidthForText(contentWidth);
         var placed = Layout.sharkLayout(layout, shark, labelWidth);
+        this._sharkPositions[shark.id] = {
+          x: placed.x, y: placed.y, lane: placed.lane,
+          color: style.fill, light: style.light
+        };
 
-        this._drawSharkBody(ctx, placed.x, placed.y, style, now, shark.id || i);
+        if (this.images.shark && this.assetManifest && this.assetManifest.shark) {
+          this._drawSharkSprite(ctx, placed, now, shark.id || i);
+        }
+        else {
+          this._drawSharkBody(ctx, placed.x, placed.y, style, now, shark.id || i);
+        }
         this._drawSharkLabel(ctx, placed, shark.alpha, countText, style,
                              alphaWidth, countWidth, gap, badgePad, fontLogical,
                              countFontLogical);
         ctx.restore();
       }
+    },
+
+    _drawSharkSprite: function (ctx, placed, now, phaseSeed) {
+      var entry = this.assetManifest.shark;
+      var frames = entry.frames || { cols: 1, rows: 1, width: 240, height: 120, swim: [0] };
+      var swim = (frames.swim && frames.swim.length) ? frames.swim : [0];
+      var phase = Math.floor((now / 220) + (Number(phaseSeed) || 0)) % swim.length;
+      var frame = swim[phase] || 0;
+      var cols = frames.cols || 1;
+      var sx = (frame % cols) * frames.width;
+      var sy = Math.floor(frame / cols) * frames.height;
+      ctx.save();
+      ctx.translate(placed.x, placed.y);
+      ctx.drawImage(this.images.shark, sx, sy, frames.width, frames.height,
+                    -frames.width / 2, -frames.height / 2,
+                    frames.width, frames.height);
+      ctx.restore();
     },
 
     _drawSharkBody: function (ctx, x, y, style, now, phaseSeed) {
@@ -584,6 +793,134 @@
       ctx.textAlign = 'center';
       ctx.fillText(countText, badgeX + (countWidth + badgePad * 2) / 2,
                    centerY + 1);
+      ctx.restore();
+    },
+
+    _drawEffects: function (ctx, now) {
+      if (!this.effects.length) { return; }
+      var remaining = [];
+      for (var i = 0; i < this.effects.length; i++) {
+        var effect = this.effects[i];
+        var end = effect.start + effect.duration;
+        if (now > end) { continue; }
+        remaining.push(effect);
+        if (now < effect.start) { continue; }
+        var p = clamp01((now - effect.start) / effect.duration);
+
+        if (effect.type === 'projectile') {
+          var px = effect.fromX + (effect.toX - effect.fromX) * p;
+          var py = effect.fromY + (effect.toY - effect.fromY) * p;
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.globalAlpha = 0.8;
+          ctx.strokeStyle = effect.color || '#bff4ff';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.moveTo(effect.fromX, effect.fromY);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(effect.fromX, effect.fromY);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(px, py, 6, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.restore();
+        }
+        else if (effect.type === 'burst') {
+          var eased = easeOut(p);
+          var count = effect.count || 10;
+          var baseAngle = ((Number(effect.seed) || 1) % 17) * 0.37;
+          ctx.save();
+          ctx.globalAlpha = 1 - p;
+          ctx.strokeStyle = effect.color || '#bff4ff';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(effect.x, effect.y, 10 + 52 * eased, 0, Math.PI * 2);
+          ctx.stroke();
+          for (var j = 0; j < count; j++) {
+            var angle = baseAngle + (j * Math.PI * 2 / count);
+            var distance = 12 + (52 + (j % 3) * 10) * eased;
+            var bx = effect.x + Math.cos(angle) * distance;
+            var by = effect.y + Math.sin(angle) * distance;
+            ctx.beginPath();
+            ctx.arc(bx, by, 4 + (j % 2) * 2, 0, Math.PI * 2);
+            ctx.fillStyle = (j % 2) ? (effect.light || '#ffffff')
+                                   : (effect.color || '#bff4ff');
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        else if (effect.type === 'miss') {
+          var alpha = 1 - p;
+          ctx.save();
+          ctx.fillStyle = 'rgba(220, 20, 60, ' + (alpha * 0.18) + ')';
+          ctx.fillRect(0, 0, Layout.LOGICAL_WIDTH, Layout.LOGICAL_HEIGHT);
+          ctx.strokeStyle = 'rgba(255, 143, 163, ' + alpha + ')';
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.rect(0, 0, Layout.LOGICAL_WIDTH, Layout.LOGICAL_HEIGHT);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      this.effects = remaining;
+    },
+
+    _drawOverlays: function (ctx, snapshot, layout) {
+      var status = snapshot && snapshot.status;
+      if (status !== 'paused' && status !== 'game-over' && status !== 'ended') {
+        return;
+      }
+      var title = '';
+      var lines = [];
+      var score = (snapshot && isFiniteNumber(Number(snapshot.score)))
+        ? Number(snapshot.score) : 0;
+      if (status === 'paused') {
+        title = 'PAUSED';
+        lines = ['Take a breath.'];
+      }
+      else if (status === 'game-over') {
+        title = 'GAME OVER';
+        lines = ['Score: ' + score];
+      }
+      else {
+        title = 'GAME ENDED';
+        lines = ['Score: ' + score];
+      }
+
+      var width = Layout.LOGICAL_WIDTH;
+      var height = Layout.LOGICAL_HEIGHT;
+      var panelWidth = 540;
+      var panelHeight = lines.length > 1 ? 220 : 190;
+      var panelX = (width - panelWidth) / 2;
+      var panelY = (height - panelHeight) / 2;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 10, 16, 0.62)';
+      ctx.fillRect(0, 0, width, height);
+      roundedRectPath(ctx, panelX, panelY, panelWidth, panelHeight, 18);
+      ctx.fillStyle = 'rgba(3, 18, 27, 0.94)';
+      ctx.fill();
+      ctx.strokeStyle = '#bff4ff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = labelFont(layout.labelFontLogical * 1.7);
+      ctx.fillStyle = '#f4fbff';
+      ctx.fillText(title, width / 2, panelY + 68);
+      ctx.font = hudFont(layout.labelFontLogical * 0.95);
+      ctx.fillStyle = '#cfeaf4';
+      for (var i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], width / 2, panelY + 128 + i * (layout.labelFontLogical * 1.5));
+      }
       ctx.restore();
     },
 

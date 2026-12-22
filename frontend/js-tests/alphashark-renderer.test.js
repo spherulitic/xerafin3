@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { AlphasharkRenderer } = require('../html/js/alphasharkRenderer.js');
+const { ALPHASHARK_ASSET_MANIFEST } = require('../html/js/alphasharkAssets.js');
 const { makeCanvasContext } = require('./support');
 
 function makeCanvas(ctx) {
@@ -237,4 +238,159 @@ test('destroy stops the loop and makes further start calls fail', function () {
   assert.strictEqual(renderer.destroyed, true);
   assert.strictEqual(renderer.running, false);
   assert.strictEqual(renderer.start(), false);
+});
+
+function makeFakeImage(fail) {
+  function FakeImage() {
+    this.onload = null;
+    this.onerror = null;
+  }
+  Object.defineProperty(FakeImage.prototype, 'src', {
+    set: function (value) {
+      this._src = value;
+      if (fail) {
+        if (this.onerror) { this.onerror(); }
+      }
+      else if (this.onload) {
+        this.onload();
+      }
+    }
+  });
+  return FakeImage;
+}
+
+const ENABLED_MANIFEST = {
+  background: {
+    src: 'bg.png', enabled: true, optional: true,
+    frames: { cols: 1, rows: 1, width: 1200, height: 675 },
+    pivot: { x: 0, y: 0 }, labelAnchor: null
+  },
+  vessel: {
+    src: 'vessel.png', enabled: true, optional: true,
+    frames: { cols: 1, rows: 1, width: 160, height: 120 },
+    pivot: { x: 0.5, y: 0.5 }, anchor: { x: 1132, y: 337.5 },
+    labelAnchor: null
+  },
+  shark: {
+    src: 'shark.png', enabled: true, optional: true,
+    frames: { cols: 4, rows: 2, width: 240, height: 120,
+              swim: [0, 1], hit: [2], defeat: [3, 4, 5] },
+    pivot: { x: 0.5, y: 0.5 }, labelAnchor: { x: 0, y: -76 }
+  }
+};
+
+test('the default asset manifest carries paths and frame/pivot metadata but stays disabled', function () {
+  assert.ok(ALPHASHARK_ASSET_MANIFEST.background.src);
+  assert.ok(ALPHASHARK_ASSET_MANIFEST.vessel.src);
+  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.src);
+  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.background.enabled, false);
+  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.shark.enabled, false);
+  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.frames.cols > 1);
+  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.frames.rows > 1);
+  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.pivot);
+  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.labelAnchor);
+});
+
+test('optional art loads through the manifest and is drawn when available', function () {
+  const { renderer, ctx } = makeRenderer({
+    assetManifest: ENABLED_MANIFEST,
+    Image: makeFakeImage(false)
+  });
+  renderer.resize(800, 600, 1);
+  renderer.setPreviewSnapshot({
+    status: 'running', lives: 3, score: 0, streak: 0,
+    sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
+               typedAnswers: [], lane: 0, progress: 0.4 }],
+    finished: []
+  });
+  renderer.render(100);
+
+  assert.strictEqual(renderer.assetState.background, 'loaded');
+  assert.strictEqual(renderer.assetState.vessel, 'loaded');
+  assert.strictEqual(renderer.assetState.shark, 'loaded');
+  const drawImages = ctx.ops.filter(function (op) { return op.op === 'drawImage'; });
+  assert.ok(drawImages.length >= 3, 'background, vessel and shark use loaded images');
+});
+
+test('missing optional art falls back to procedural drawing without breaking the game', function () {
+  const { renderer, ctx } = makeRenderer({
+    assetManifest: ENABLED_MANIFEST,
+    Image: makeFakeImage(true)
+  });
+  renderer.resize(800, 600, 1);
+  renderer.setPreviewSnapshot({
+    status: 'running', lives: 3, score: 0, streak: 0,
+    sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
+               typedAnswers: [], lane: 0, progress: 0.4 }],
+    finished: []
+  });
+  renderer.render(100);
+
+  assert.strictEqual(renderer.assetState.background, 'fallback');
+  assert.strictEqual(renderer.assetState.vessel, 'fallback');
+  assert.strictEqual(renderer.assetState.shark, 'fallback');
+  assert.strictEqual(ctx.ops.filter(function (op) { return op.op === 'drawImage'; }).length, 0);
+  assert.ok(texts(ctx).includes('AB'));
+  assert.ok(texts(ctx).includes('SCORE 0'));
+});
+
+test('pause, game-over, and ended states draw their overlays', function () {
+  const { renderer, ctx } = makeRenderer();
+  renderer.resize(800, 600, 1);
+
+  renderer.setPreviewSnapshot({ status: 'paused', lives: 3, score: 50, streak: 1,
+                                sharks: [], finished: [] });
+  renderer.render(10);
+  assert.ok(texts(ctx).includes('PAUSED'));
+  assert.ok(texts(ctx).includes('Take a breath.'));
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'game-over', lives: 0, score: 120, streak: 0,
+                                sharks: [], finished: [] });
+  renderer.render(20);
+  assert.ok(texts(ctx).includes('GAME OVER'));
+  assert.ok(texts(ctx).includes('Score: 120'));
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'ended', lives: 2, score: 40, streak: 0,
+                                sharks: [], finished: [] });
+  renderer.render(30);
+  assert.ok(texts(ctx).includes('GAME ENDED'));
+});
+
+test('accepted, solved, and missed events create effects that expire', function () {
+  const { renderer, ctx } = makeRenderer();
+  renderer.resize(800, 600, 1);
+  renderer.setPreviewSnapshot({
+    status: 'running', lives: 3, score: 0, streak: 0,
+    sharks: [{ id: 1, alpha: 'AB', answers: ['AB', 'BA'],
+               remaining: ['AB', 'BA'], typedAnswers: [], lane: 0, progress: 0.4 }],
+    finished: []
+  });
+  renderer.render(1000);
+  ctx.ops.length = 0;
+
+  renderer.handleEvents([
+    { type: 'word-accepted', sharkId: 1, alpha: 'AB', totalSolutions: 2 },
+    { type: 'shark-solved', sharkId: 1, alpha: 'AB', totalSolutions: 2,
+      answers: ['AB', 'BA'] },
+    { type: 'shark-missed', sharkId: 1, alpha: 'AB', totalSolutions: 2,
+      answers: ['AB', 'BA'] }
+  ], 1000);
+
+  const types = renderer.effects.map(function (effect) { return effect.type; });
+  assert.ok(types.includes('projectile'));
+  assert.ok(types.includes('burst'));
+  assert.ok(types.includes('miss'));
+
+  renderer.render(1100);
+  assert.ok(ctx.ops.some(function (op) { return op.op === 'stroke'; }));
+  assert.ok(ctx.ops.some(function (op) { return op.op === 'fill'; }));
+  assert.ok(ctx.ops.some(function (op) {
+    return op.op === 'fillRect' && typeof op.style === 'string' &&
+           op.style.indexOf('rgba(220, 20, 60') === 0;
+  }));
+
+  renderer.render(2000);
+  assert.deepStrictEqual(renderer.effects, []);
 });

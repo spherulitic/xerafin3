@@ -198,6 +198,9 @@ function makeCanvasContext() {
     fillText: function (text, x, y) {
       ops.push({ op: 'text', text: text, x: x, y: y });
     },
+    drawImage: function () {
+      ops.push({ op: 'drawImage', args: Array.prototype.slice.call(arguments) });
+    },
     measureText: function (text) { return { width: String(text).length * 10 }; },
     createLinearGradient: function () { return gradient; }
   };
