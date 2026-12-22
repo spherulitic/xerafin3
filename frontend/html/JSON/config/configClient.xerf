@@ -103,6 +103,7 @@
         {"title": "alphasharkAssets","level": 1,"feature": "alphashark"},
         {"title": "alphasharkRenderer","level": 1,"feature": "alphashark"},
         {"title": "alphasharkAdapter","level": 1,"feature": "alphashark"},
+        {"title": "alphasharkScheduler","level": 1,"feature": "alphashark"},
         {"title": "alphashark","level": 1,"feature": "alphashark"}
       ]
     }

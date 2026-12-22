@@ -27,6 +27,9 @@ function AlphasharkStudyAdapter(options) {
                        isFinite(options.prefetchSize) &&
                        options.prefetchSize >= 1)
     ? Math.floor(options.prefetchSize) : 2;
+  // Wave-driven callers (the scheduler) turn this off and request complete
+  // waves with requestWave(); the rolling prefetch default is unchanged.
+  this.autoPrefetch = options.autoPrefetch !== false;
   this._fetchImpl = (typeof options.fetch === 'function') ? options.fetch : null;
   this._setTimeout = (typeof options.setTimeout === 'function')
     ? options.setTimeout : function (fn, ms) { return setTimeout(fn, ms); };
@@ -94,6 +97,63 @@ AlphasharkStudyAdapter.prototype = {
     return this.pool.slice();
   },
 
+  // Wave-mode fetch: top the pool up to `count` in a single locked request and
+  // return the available questions. Used with autoPrefetch:false so adjacent
+  // waves do not mix in the pool.
+  requestWave: function (count) {
+    var self = this;
+    count = Math.floor(Number(count));
+    if (!isFinite(count) || count < 0) { count = 0; }
+
+    function alreadyDone() {
+      return self.stopped || self.destroyed || self.unsupported ||
+             self.gameOver || self.exhausted || !self.initialized;
+    }
+
+    function run() {
+      if (alreadyDone()) {
+        self._checkExhausted();
+        self._notify();
+        return self.pool.slice();
+      }
+      if (self.fetching) {
+        var pending = self._fetchPromise || Promise.resolve();
+        return pending.then(function () { return self.requestWave(count); });
+      }
+      if (self.eof || self.pool.length >= count) {
+        self._checkExhausted();
+        self._notify();
+        return self.pool.slice();
+      }
+
+      var generation = self._generation;
+      var missing = count - self.pool.length;
+      self.fetching = true;
+      self._fetchPromise = (async function () {
+        var failure = null;
+        try {
+          await self._requestQuestionBatch(missing, generation);
+        }
+        catch (error) {
+          failure = error;
+        }
+        self.fetching = false;
+        self._fetchPromise = null;
+        if (failure) {
+          if (!self._stale(generation)) {
+            self._handleFetchError('getQuestions', failure);
+          }
+          throw failure;
+        }
+        self._checkExhausted();
+        self._notify();
+      })();
+      return self._fetchPromise.then(function () { return self.pool.slice(); });
+    }
+
+    return Promise.resolve().then(run);
+  },
+
   // Spawn a prefetched question as a shark. The question leaves the pool only
   // when the engine accepts it, so rejected spawns never lose a question.
   spawnShark: function (questionOrAlpha, options) {
@@ -142,7 +202,7 @@ AlphasharkStudyAdapter.prototype = {
     if (this.answerArea && typeof this.answerArea.setupWord === 'function') {
       this.answerArea.setupWord(question);
     }
-    this._fillPool();
+    if (this.autoPrefetch) { this._fillPool(); }
     this._notify();
     return {
       ok: true,
@@ -299,11 +359,12 @@ AlphasharkStudyAdapter.prototype = {
         return;
       }
     }
-    await this._fillPool();
+    if (this.autoPrefetch) { await this._fillPool(); }
   },
 
   _fillPool: function () {
     var self = this;
+    if (!self.autoPrefetch) { return Promise.resolve(); }
     if (self.fetching) { return self._fetchPromise || Promise.resolve(); }
     if (self.stopped || self.destroyed || self.unsupported || self.exhausted ||
         self.gameOver || !self.initialized) {
@@ -681,13 +742,16 @@ AlphasharkStudyAdapter.prototype = {
     if (this.stopped || this.destroyed || this.unsupported || this._retryTimer) {
       return;
     }
+    // Wave mode retries getQuestions through the scheduler/session instead of
+    // silently refilling a pool, but initialization failures still retry.
+    if (!this.autoPrefetch && source === 'getQuestions') { return; }
     var delay = code === 0 ? 3000 : 10000;
     var self = this;
     this._retryTimer = this._setTimeout(function () {
       self._retryTimer = null;
       if (self.stopped || self.destroyed || self.unsupported) { return; }
       if (!self.initialized) { self._initAndPrefetch(); }
-      else { self._fillPool(); }
+      else if (self.autoPrefetch) { self._fillPool(); }
     }, delay);
   },
 

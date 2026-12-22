@@ -522,3 +522,90 @@ test('a submission failure surfaces through the adapter and cleanup does not res
       w.close();
     }
   });
+
+test('wave mode fetches one locked batch, does not auto-refill, and returns the pool',
+  async function () {
+    const { w } = createWindow();
+    try {
+      const harness = makeHarness(w, {
+        adapterOptions: { autoPrefetch: false },
+        questions: [
+          questionPayload('AEINRT', ['RETAIN']),
+          questionPayload('EOPRST', ['POSTER', 'PRESTO']),
+          questionPayload('AABCELN', ['BALANCE']),
+          questionPayload('DEEPRS', ['SPREAD', 'PARSED']),
+          questionPayload('CELNOSU', ['COUNSEL'])
+        ]
+      });
+      const adapter = harness.adapter;
+      const server = harness.server;
+
+      await adapter.start();
+      await drain();
+      assert.strictEqual(server.getCalls.length, 0, 'no rolling prefetch in wave mode');
+      assert.strictEqual(adapter.getPool().length, 0);
+
+      const wave = await adapter.requestWave(4);
+      await drain();
+      assert.strictEqual(server.getCalls.length, 1);
+      assert.strictEqual(server.getCalls[0].numQuestions, 4);
+      assert.strictEqual(server.getCalls[0].lock, true);
+      assert.strictEqual(server.getCalls[0].isCardbox, false);
+      assert.deepStrictEqual(Array.from(wave, function (q) { return q.alpha; }),
+                             ['AEINRT', 'EOPRST', 'AABCELN', 'DEEPRS']);
+      assert.strictEqual(adapter.getPool().length, 4);
+
+      const spawn = adapter.spawnShark('AEINRT', { lane: 0, travelMs: 5000 });
+      await drain();
+      assert.strictEqual(spawn.ok, true);
+      assert.strictEqual(adapter.getPool().length, 3);
+      assert.strictEqual(server.getCalls.length, 1, 'spawning does not auto-refill');
+
+      const nextWave = await adapter.requestWave(2);
+      await drain();
+      assert.strictEqual(server.getCalls.length, 1, 'already enough in the pool');
+      assert.strictEqual(nextWave.length, 3);
+    } finally {
+      w.close();
+    }
+  });
+
+test('wave mode handles a short finite wave and retries a failed wave request',
+  async function () {
+    const { w } = createWindow();
+    try {
+      const harness = makeHarness(w, {
+        adapterOptions: { autoPrefetch: false },
+        failGet: 1,
+        questions: [
+          questionPayload('AEINRT', ['RETAIN']),
+          questionPayload('EOPRST', ['POSTER', 'PRESTO'])
+        ]
+      });
+      const adapter = harness.adapter;
+      const server = harness.server;
+
+      await adapter.start();
+      await drain();
+      assert.strictEqual(server.getCalls.length, 0);
+
+      await assert.rejects(adapter.requestWave(4));
+      assert.strictEqual(adapter.lastError.source, 'getQuestions');
+      assert.strictEqual(adapter.getPool().length, 0);
+
+      const wave = await adapter.requestWave(4);
+      await drain();
+      assert.deepStrictEqual(Array.from(wave, function (q) { return q.alpha; }),
+                             ['AEINRT', 'EOPRST']);
+      assert.strictEqual(adapter.eof, true);
+      assert.strictEqual(server.getCalls.length, 2, 'failed call plus retry');
+      assert.strictEqual(server.getCalls[1].numQuestions, 4);
+
+      const again = await adapter.requestWave(4);
+      await drain();
+      assert.strictEqual(again.length, 2);
+      assert.strictEqual(server.getCalls.length, 2, 'eof prevents another fetch');
+    } finally {
+      w.close();
+    }
+  });
