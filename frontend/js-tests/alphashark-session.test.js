@@ -239,7 +239,7 @@ test('starts a wave, spawns sharks, accepts solutions, and reaches quiz complete
       assert.ok(played.some(function (src) { return src.indexOf('chimeMilestone') !== -1; }));
       assert.ok(game.getRenderSnapshot().score > 0);
 
-      game.onFrame(3200, 2000);
+      game.onFrame(6400, 2000);
       snapshot = game.getRenderSnapshot();
       assert.strictEqual(snapshot.sharks.length, 1);
       assert.strictEqual(snapshot.sharks[0].alpha, 'ABCDEG');
@@ -391,9 +391,9 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
     try {
       await start(harness);
       game.onFrame(0, 1000);
-      game.onFrame(7000, 2000);
-      game.onFrame(7000, 3000);
-      game.onFrame(7000, 4000);
+      game.onFrame(12000, 2000);
+      game.onFrame(12000, 3000);
+      game.onFrame(12000, 4000);
       await drain();
 
       assert.strictEqual(game.state, 'game-over');

@@ -130,8 +130,8 @@ test('workload, crossing time, wave sizes, and difficulty curves use the agreed 
   assert.strictEqual(AlphasharkScheduler.workloadFor(5, 6, cfg), 42);
   assert.strictEqual(AlphasharkScheduler.workloadFor(7, 6, cfg), 60);
 
-  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg), 6625);
-  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg), 10563);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg), 10625);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg), 14563);
   assert.ok(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg) >
             AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg));
 
@@ -139,19 +139,21 @@ test('workload, crossing time, wave sizes, and difficulty curves use the agreed 
   assert.strictEqual(wave1.maxWorkload, 18);
   assert.strictEqual(wave1.preferredMaxSolutions, 2);
   assert.strictEqual(wave1.targetWorkload, 8);
-  assert.strictEqual(wave1.spawnIntervalMs, 3200);
+  assert.strictEqual(wave1.spawnIntervalMs, 6400);
   assert.strictEqual(wave1.speedMultiplier, 1.25);
 
   const wave4 = AlphasharkScheduler.difficultyForWave(4, cfg);
   assert.strictEqual(wave4.maxWorkload, 36);
   assert.strictEqual(wave4.preferredMaxSolutions, 5);
   assert.strictEqual(wave4.targetWorkload, 29);
-  assert.strictEqual(wave4.spawnIntervalMs, 2150);
+  assert.strictEqual(wave4.spawnIntervalMs, 5350);
 
   const late = AlphasharkScheduler.difficultyForWave(9, cfg);
   assert.strictEqual(late.maxWorkload, 66);
-  assert.strictEqual(late.spawnIntervalMs, cfg.minSpawnIntervalMs);
+  assert.strictEqual(late.spawnIntervalMs, 3600);
   assert.strictEqual(late.speedMultiplier, cfg.minSpeedMultiplier);
+  assert.strictEqual(AlphasharkScheduler.difficultyForWave(20, cfg).spawnIntervalMs,
+                     cfg.minSpawnIntervalMs);
   assert.strictEqual(cfg.maxWaves, 25);
 });
 
@@ -230,10 +232,11 @@ test('early waves prefer lower-work sharks and scale crossing time by workload',
       const b = medium.scheduler.tick(0);
       assert.strictEqual(a.spawned.ok, true);
       assert.strictEqual(b.spawned.ok, true);
-      assert.ok(b.travelMs > a.travelMs * 1.5,
+      assert.ok(b.travelMs > a.travelMs * 1.3 &&
+                b.travelMs - a.travelMs > 3000,
                 'two-solution shark gets materially more time');
-      assert.strictEqual(a.travelMs, 6625);
-      assert.strictEqual(b.travelMs, 10563);
+      assert.strictEqual(a.travelMs, 10625);
+      assert.strictEqual(b.travelMs, 14563);
     });
 });
 
@@ -248,7 +251,7 @@ test('wave-1 selection prefers a low-work question over a heavier preferred one'
   assert.strictEqual(first.spawned.ok, true);
   assert.strictEqual(first.spawned.question.alpha, 'GHIJKL');
   assert.strictEqual(first.workload, 6);
-  assert.strictEqual(first.travelMs, 6625);
+  assert.strictEqual(first.travelMs, 10625);
 
   solveAll(harness.engine);
   const second = harness.scheduler.tick(100000);
@@ -274,7 +277,7 @@ test('EOPRST is delayed until the board clears, then gets a solo full-time cross
   assert.strictEqual(solo.spawned.ok, true);
   assert.strictEqual(solo.spawned.question.alpha, 'EOPRST');
   assert.strictEqual(solo.workload, 60);
-  assert.strictEqual(solo.travelMs, 30250);
+  assert.strictEqual(solo.travelMs, 34250);
 
   solveAll(harness.engine);
   const done = harness.scheduler.tick(0);
@@ -356,16 +359,16 @@ test('pause freezes the spawn cooldown and resumes without losing the wave', asy
   ]);
   await harness.scheduler.beginNextWave();
   assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
-  assert.strictEqual(harness.scheduler.cooldownMs, 3200);
+  assert.strictEqual(harness.scheduler.cooldownMs, 6400);
 
   harness.engine.pause();
   const paused = harness.scheduler.tick(100000);
   assert.strictEqual(paused.spawned, null);
   assert.strictEqual(paused.reason, 'inactive');
-  assert.strictEqual(harness.scheduler.cooldownMs, 3200);
+  assert.strictEqual(harness.scheduler.cooldownMs, 6400);
 
   harness.engine.resume();
-  assert.strictEqual(harness.scheduler.tick(3199).spawned, null);
+  assert.strictEqual(harness.scheduler.tick(6399).spawned, null);
   assert.strictEqual(harness.scheduler.cooldownMs, 1);
   assert.strictEqual(harness.scheduler.tick(1).spawned.ok, true);
 });
