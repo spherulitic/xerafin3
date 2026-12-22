@@ -100,6 +100,7 @@
         {"title": "wordwall","level": 1},
         {"title": "alphasharkEngine","level": 1,"feature": "alphashark"},
         {"title": "alphasharkLayout","level": 1,"feature": "alphashark"},
+        {"title": "alphasharkRenderer","level": 1,"feature": "alphashark"},
         {"title": "alphasharkAdapter","level": 1,"feature": "alphashark"},
         {"title": "alphashark","level": 1,"feature": "alphashark"}
       ]

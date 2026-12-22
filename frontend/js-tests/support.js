@@ -161,4 +161,50 @@ function typeAnswer(w, area, word) {
   return area.submitAnswer();
 }
 
-module.exports = { createWindow, createPanelsWindow, makeQuestion, makeAnswerArea, typeAnswer };
+// Minimal CanvasRenderingContext2D stand-in for renderer tests. It records
+// text and paint operations but does not rasterize anything.
+function makeCanvasContext() {
+  const ops = [];
+  const gradient = { addColorStop: function () {} };
+  const ctx = {
+    ops: ops,
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    lineWidth: 1,
+    lineJoin: '',
+    globalAlpha: 1,
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    setTransform: function () {},
+    save: function () {},
+    restore: function () {},
+    translate: function () {},
+    beginPath: function () {},
+    closePath: function () {},
+    moveTo: function () {},
+    lineTo: function () {},
+    quadraticCurveTo: function () {},
+    arc: function () {},
+    rect: function () {},
+    clip: function () {},
+    fillRect: function (x, y, width, height) {
+      ops.push({ op: 'fillRect', x: x, y: y, width: width, height: height,
+                 style: this.fillStyle });
+    },
+    clearRect: function () {},
+    fill: function () { ops.push({ op: 'fill', style: this.fillStyle }); },
+    stroke: function () { ops.push({ op: 'stroke', style: this.strokeStyle }); },
+    fillText: function (text, x, y) {
+      ops.push({ op: 'text', text: text, x: x, y: y });
+    },
+    measureText: function (text) { return { width: String(text).length * 10 }; },
+    createLinearGradient: function () { return gradient; }
+  };
+  return ctx;
+}
+
+module.exports = {
+  createWindow, createPanelsWindow, makeQuestion, makeAnswerArea, typeAnswer,
+  makeCanvasContext
+};

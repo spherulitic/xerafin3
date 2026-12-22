@@ -3,14 +3,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { createWindow, createPanelsWindow } = require('./support');
+const { createWindow, createPanelsWindow, makeCanvasContext } = require('./support');
 
 const JS = path.join(__dirname, '..', 'html', 'js');
 const PANELS = fs.readFileSync(path.join(JS, 'panels.js'), 'utf8');
+const LAYOUT = fs.readFileSync(path.join(JS, 'alphasharkLayout.js'), 'utf8');
+const RENDERER = fs.readFileSync(path.join(JS, 'alphasharkRenderer.js'), 'utf8');
 const ALPHASHARK = fs.readFileSync(path.join(JS, 'alphashark.js'), 'utf8');
 
 function makeShellWindow() {
   const { w } = createWindow();
+  w.HTMLCanvasElement.prototype.getContext = function () { return makeCanvasContext(); };
+  w.requestAnimationFrame = function () { return 1; };
+  w.cancelAnimationFrame = function () {};
+  w.eval(LAYOUT);
+  w.eval(RENDERER);
   w.eval(PANELS);
   w.xerafin = {
     storage: { data: { overview: { currentQuiz: 42, currentQuizName: 'Default Quiz' } } },
@@ -51,6 +58,10 @@ test('opening Alphashark creates a floatable 1_h panel with the shared answer ar
     assert.strictEqual(w.alphashark.state, 'ready');
     assert.ok(w.document.getElementById('alphasharkWrapper'));
     assert.ok(w.document.getElementById('alphasharkStage'));
+    assert.ok(w.document.getElementById('alphasharkCanvas'));
+    assert.strictEqual(w.document.getElementById('alphasharkCanvas').getAttribute('aria-hidden'), 'true');
+    assert.ok(w.document.getElementById('alphasharkStartOverlay'));
+    assert.ok(w.alphashark.renderer);
     assert.strictEqual(w.document.getElementById('alphasharkQuizName').textContent, 'My Quiz');
 
     assert.ok(w.document.getElementById('answerBox'));
@@ -169,8 +180,11 @@ test('panel cleanup destroys the current game', function () {
   try {
     w.initAlphashark({ quizid: 3, quizname: 'Cleanup Quiz' });
     const game = w.alphashark;
+    const renderer = game.renderer;
+    assert.ok(renderer);
     w.runPanelCleanup('1_h');
     assert.strictEqual(game.destroyed, true);
+    assert.strictEqual(renderer.destroyed, true);
     assert.strictEqual(w.alphashark, null);
   } finally { w.close(); }
 });
