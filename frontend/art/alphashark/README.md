@@ -1,17 +1,27 @@
 # Alphashark source art
 
-## `sharks-source.jpeg`
+All source images live here, outside `frontend/html`, so the originals are not
+served by nginx. No PopCap names, art, audio, or trade dress are used.
+
+## Source files
+
+### `sharks-source.jpeg`
 
 - **Source:** AI-generated for Xerafin using Nano Banana (Google Gemini image generation).
 - **Created:** 2026-12-22 (from the source file's original modification date).
-- **Third-party assets:** None. No PopCap names, art, audio, or trade dress are used.
-- **Kept here:** This directory is outside `frontend/html`, so the raw source is not
-  served by nginx.
 
-## Processed asset
+### `seabed-source.jpeg`, `submersible-source.png`, `life-icon-source.png`
 
-`frontend/html/images/alphashark/shark.png` is derived from `sharks-source.jpeg`
-with ImageMagick 6.9.12-98:
+- **Source:** Provided by the project maintainer for Xerafin.
+- The two PNG sources were alpha-thresholded, trimmed, and palette-compressed
+  with ImageMagick for repository storage; the processed game assets are
+  derived from the full-resolution originals.
+
+## Processed assets (ImageMagick 6.9.12-98)
+
+### `frontend/html/images/alphashark/shark.png`
+
+Derived from `sharks-source.jpeg`:
 
 1. Crop the source `2x3` grid into `432x384` cells.
 2. Flood-fill the white JPEG background to transparency from the top-left corner
@@ -20,7 +30,7 @@ with ImageMagick 6.9.12-98:
    `240x120` frame.
 4. Stack the six frames in row-major order into a `480x360` (`2x3`) sheet.
 
-### Frame map
+Frame map:
 
 | Frame | Pose |
 | --- | --- |
@@ -31,5 +41,23 @@ with ImageMagick 6.9.12-98:
 | 4 | Defeat A (bottom-left) |
 | 5 | Defeat B (bottom-right) |
 
-The manifest in `frontend/html/js/alphasharkAssets.js` maps these poses and stays
-disabled until the #944 renderer animation and tier presentation pass enables it.
+### `frontend/html/images/alphashark/background.jpg`
+
+Derived from `seabed-source.jpeg`: resized to `1200x675`, stripped, progressive
+JPEG at quality 86 with 4:2:0 sampling.
+
+### `frontend/html/images/alphashark/vessel.png`
+
+Derived from `submersible-source.png`: alpha thresholded at 5% to remove edge
+noise, trimmed, resized with Lanczos to fit `156x116`, centered on a transparent
+`160x120` frame, stripped, and PNG-compressed.
+
+### `frontend/html/images/alphashark/life.png`
+
+Derived from `life-icon-source.png`: alpha thresholded at 5%, trimmed, resized
+with Lanczos to fit `48x36`, centered on a transparent `48x36` frame, stripped,
+and PNG-compressed.
+
+The manifest in `frontend/html/js/alphasharkAssets.js` carries paths and
+frame/pivot metadata for all four assets. Entries stay disabled until the #944
+renderer animation, tier presentation, and HUD/life-icon pass enables them.

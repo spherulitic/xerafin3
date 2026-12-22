@@ -286,8 +286,11 @@ const ENABLED_MANIFEST = {
 test('the default asset manifest carries paths and frame/pivot metadata but stays disabled', function () {
   assert.ok(ALPHASHARK_ASSET_MANIFEST.background.src);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.vessel.src);
+  assert.ok(ALPHASHARK_ASSET_MANIFEST.life.src);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.src);
   assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.background.enabled, false);
+  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.vessel.enabled, false);
+  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.life.enabled, false);
   assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.shark.enabled, false);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.frames.cols > 1);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.frames.rows > 1);
@@ -295,17 +298,26 @@ test('the default asset manifest carries paths and frame/pivot metadata but stay
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.labelAnchor);
 });
 
-test('the shark sprite sheet file matches the manifest frame grid', function () {
-  const frames = ALPHASHARK_ASSET_MANIFEST.shark.frames;
-  const file = path.join(__dirname, '..', 'html', 'images', 'alphashark', 'shark.png');
-  const png = fs.readFileSync(file);
-  assert.strictEqual(png.toString('ascii', 1, 4), 'PNG');
-  assert.strictEqual(png.readUInt32BE(16), frames.cols * frames.width);
-  assert.strictEqual(png.readUInt32BE(20), frames.rows * frames.height);
-  assert.deepStrictEqual(frames.swim, [0, 1]);
-  assert.deepStrictEqual(frames.swallow, [2]);
-  assert.deepStrictEqual(frames.hit, [3]);
-  assert.deepStrictEqual(frames.defeat, [4, 5]);
+test('the sprite sheet files exist and PNG dimensions match the manifest grids', function () {
+  const html = path.join(__dirname, '..', 'html');
+  Object.keys(ALPHASHARK_ASSET_MANIFEST).forEach(function (key) {
+    const src = ALPHASHARK_ASSET_MANIFEST[key].src;
+    assert.strictEqual(fs.existsSync(path.join(html, src)), true, src + ' should exist');
+  });
+
+  ['shark', 'vessel', 'life'].forEach(function (key) {
+    const frames = ALPHASHARK_ASSET_MANIFEST[key].frames;
+    const png = fs.readFileSync(path.join(html, ALPHASHARK_ASSET_MANIFEST[key].src));
+    assert.strictEqual(png.toString('ascii', 1, 4), 'PNG');
+    assert.strictEqual(png.readUInt32BE(16), frames.cols * frames.width);
+    assert.strictEqual(png.readUInt32BE(20), frames.rows * frames.height);
+  });
+
+  const sharkFrames = ALPHASHARK_ASSET_MANIFEST.shark.frames;
+  assert.deepStrictEqual(sharkFrames.swim, [0, 1]);
+  assert.deepStrictEqual(sharkFrames.swallow, [2]);
+  assert.deepStrictEqual(sharkFrames.hit, [3]);
+  assert.deepStrictEqual(sharkFrames.defeat, [4, 5]);
 });
 
 test('optional art loads through the manifest and is drawn when available', function () {

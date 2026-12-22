@@ -6,7 +6,7 @@
 // falls back to procedural drawing on any missing/failed optional image.
 var ALPHASHARK_ASSET_MANIFEST = {
   background: {
-    src: 'images/alphashark/background.png',
+    src: 'images/alphashark/background.jpg',
     enabled: false,
     optional: true,
     frames: { cols: 1, rows: 1, width: 1200, height: 675 },
@@ -20,6 +20,14 @@ var ALPHASHARK_ASSET_MANIFEST = {
     frames: { cols: 1, rows: 1, width: 160, height: 120 },
     pivot: { x: 0.5, y: 0.5 },
     anchor: { x: 1132, y: 337.5 },
+    labelAnchor: null
+  },
+  life: {
+    src: 'images/alphashark/life.png',
+    enabled: false,
+    optional: true,
+    frames: { cols: 1, rows: 1, width: 48, height: 36 },
+    pivot: { x: 0.5, y: 0.5 },
     labelAnchor: null
   },
   shark: {
