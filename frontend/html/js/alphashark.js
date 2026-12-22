@@ -35,6 +35,8 @@ function Alphashark(quizinfo) {
   this.wrapper = null;
   this.stage = null;
   this.startOverlay = null;
+  this.sizePrompt = null;
+  this.tooSmall = false;
   this.renderer = null;
 }
 
@@ -66,16 +68,30 @@ Alphashark.prototype = {
     startOverlay.className = 'alphasharkStartOverlay';
     stage.appendChild(startOverlay);
 
+    var sizePrompt = document.createElement('div');
+    sizePrompt.id = 'alphasharkSizePrompt';
+    sizePrompt.className = 'alphasharkSizePrompt';
+    sizePrompt.hidden = true;
+    var sizeTitle = document.createElement('strong');
+    sizeTitle.textContent = 'Expand panel to play';
+    var sizeBody = document.createElement('span');
+    sizeBody.textContent = 'Use the expand icon in the panel header for a larger arena.';
+    sizePrompt.appendChild(sizeTitle);
+    sizePrompt.appendChild(sizeBody);
+    stage.appendChild(sizePrompt);
+
     this.wrapper = wrapper;
     this.stage = stage;
     this.startOverlay = startOverlay;
+    this.sizePrompt = sizePrompt;
     this.renderStartScreen();
 
     var self = this;
     if (typeof AlphasharkRenderer === 'function') {
       this.renderer = new AlphasharkRenderer(canvas, {
         container: stage,
-        getSnapshot: function () { return self.getRenderSnapshot(); }
+        getSnapshot: function () { return self.getRenderSnapshot(); },
+        onTooSmallChange: function (tooSmall) { self.setTooSmall(tooSmall); }
       });
       this.renderer.start();
     }
@@ -131,6 +147,11 @@ Alphashark.prototype = {
     card.appendChild(status);
 
     host.appendChild(card);
+  },
+
+  setTooSmall: function (tooSmall) {
+    this.tooSmall = !!tooSmall;
+    if (this.sizePrompt) { this.sizePrompt.hidden = !this.tooSmall; }
   },
 
   // The engine/session stories will replace this with engine.getSnapshot().

@@ -8,6 +8,7 @@ const { createWindow, createPanelsWindow, makeCanvasContext } = require('./suppo
 const JS = path.join(__dirname, '..', 'html', 'js');
 const PANELS = fs.readFileSync(path.join(JS, 'panels.js'), 'utf8');
 const LAYOUT = fs.readFileSync(path.join(JS, 'alphasharkLayout.js'), 'utf8');
+const ASSETS = fs.readFileSync(path.join(JS, 'alphasharkAssets.js'), 'utf8');
 const RENDERER = fs.readFileSync(path.join(JS, 'alphasharkRenderer.js'), 'utf8');
 const ALPHASHARK = fs.readFileSync(path.join(JS, 'alphashark.js'), 'utf8');
 
@@ -17,6 +18,7 @@ function makeShellWindow() {
   w.requestAnimationFrame = function () { return 1; };
   w.cancelAnimationFrame = function () {};
   w.eval(LAYOUT);
+  w.eval(ASSETS);
   w.eval(RENDERER);
   w.eval(PANELS);
   w.xerafin = {
@@ -61,7 +63,11 @@ test('opening Alphashark creates a floatable 1_h panel with the shared answer ar
     assert.ok(w.document.getElementById('alphasharkCanvas'));
     assert.strictEqual(w.document.getElementById('alphasharkCanvas').getAttribute('aria-hidden'), 'true');
     assert.ok(w.document.getElementById('alphasharkStartOverlay'));
+    assert.ok(w.document.getElementById('alphasharkSizePrompt'));
+    assert.strictEqual(w.document.getElementById('alphasharkSizePrompt').hidden, false,
+                       'zero-sized jsdom stage should show the expand prompt');
     assert.ok(w.alphashark.renderer);
+    assert.strictEqual(w.alphashark.tooSmall, true);
     assert.strictEqual(w.document.getElementById('alphasharkQuizName').textContent, 'My Quiz');
 
     assert.ok(w.document.getElementById('answerBox'));
