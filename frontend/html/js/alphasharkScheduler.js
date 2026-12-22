@@ -28,7 +28,7 @@ AlphasharkScheduler.DEFAULT_CONFIG = {
   extraSolutionRecallUnits: 3,
 
   // Crossing time = base + workload * msPerWorkUnit * speedMultiplier.
-  baseCrossingMs: 8000,
+  baseCrossingMs: 10000,
   msPerWorkUnit: 350,
 
   // Wave difficulty ramps by wave number (not by a wave timer).
@@ -43,6 +43,9 @@ AlphasharkScheduler.DEFAULT_CONFIG = {
   baseSpawnIntervalMs: 6400,
   spawnIntervalReductionPerWave: 350,
   minSpawnIntervalMs: 1000,
+  // When the board is empty, don't make the player wait out the rest of the
+  // full spawn interval before the next shark in the wave.
+  emptyBoardPauseMs: 1000,
   speedMultiplierBase: 1.25,
   speedMultiplierReductionPerWave: 0.07,
   minSpeedMultiplier: 0.85
@@ -297,6 +300,10 @@ AlphasharkScheduler.prototype = {
       return result;
     }
 
+    if (activeSharks.length === 0 && this.waveQuestions.length > 0 &&
+        this.cooldownMs > this.config.emptyBoardPauseMs) {
+      this.cooldownMs = this.config.emptyBoardPauseMs;
+    }
     if (this.cooldownMs > 0) {
       result.reason = 'cooldown';
       return result;

@@ -391,9 +391,9 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
     try {
       await start(harness);
       game.onFrame(0, 1000);
-      game.onFrame(12000, 2000);
-      game.onFrame(12000, 3000);
-      game.onFrame(12000, 4000);
+      game.onFrame(14000, 2000);
+      game.onFrame(14000, 3000);
+      game.onFrame(14000, 4000);
       await drain();
 
       assert.strictEqual(game.state, 'game-over');
@@ -439,8 +439,18 @@ test('a completed wave loads the next locked wave and then reaches quiz complete
 
       game.onFrame(0, now);
       now += 1000;
-      assert.strictEqual(game.state, 'loading-wave');
+      assert.strictEqual(game.state, 'wave-splash');
       assert.strictEqual(w.document.getElementById('alphasharkStartOverlay').hidden, false);
+      assert.strictEqual(w.document.getElementById('alphasharkStartStatus').textContent,
+                         'Take a breath. Press Enter or click Continue when ready.');
+      assert.ok(w.document.getElementById('alphasharkContinueButton'));
+      assert.strictEqual(w.document.querySelector('.alphasharkWaveSplash h3').textContent,
+                         'Wave 1 Complete');
+      assert.strictEqual(harness.server.getCalls.length, 1,
+                         'next wave is not fetched until Continue');
+
+      w.document.getElementById('alphasharkContinueButton').click();
+      assert.strictEqual(game.state, 'loading-wave');
       await drain();
       assert.strictEqual(game.state, 'active');
       assert.strictEqual(game.scheduler.waveNumber, 2);

@@ -28,7 +28,8 @@ function normalizeAlphasharkQuizInfo(quizinfo) {
 
 function alphasharkStateInProgress(state) {
   return state === 'loading' || state === 'active' ||
-         state === 'paused' || state === 'loading-wave';
+         state === 'paused' || state === 'loading-wave' ||
+         state === 'wave-splash';
 }
 
 function alphasharkStateTerminal(state) {
@@ -498,8 +499,74 @@ Alphashark.prototype = {
     this._focusAnswerBox();
   },
 
-  _loadNextWave: function () {
+  _renderWaveSplash: function (completedWave, nextWave) {
+    var host = this.startOverlay || this.stage;
+    if (!host) { return; }
+    var self = this;
+    host.innerHTML = '';
+
+    var card = document.createElement('div');
+    card.className = 'alphasharkStart alphasharkWaveSplash';
+
+    var title = document.createElement('h3');
+    title.textContent = 'Wave ' + completedWave + ' Complete';
+    card.appendChild(title);
+
+    var next = document.createElement('p');
+    next.className = 'alphasharkQuizName';
+    next.textContent = 'Next up: Wave ' + nextWave;
+    card.appendChild(next);
+
+    var score = (this.engine && this.engine.score) ? this.engine.score : 0;
+    var scoreRow = document.createElement('p');
+    scoreRow.className = 'alphasharkStatus';
+    scoreRow.textContent = 'Score: ' + score;
+    card.appendChild(scoreRow);
+
+    var status = document.createElement('p');
+    status.className = 'alphasharkStatus';
+    status.id = 'alphasharkStartStatus';
+    status.textContent = 'Take a breath. Press Enter or click Continue when ready.';
+    card.appendChild(status);
+
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'alphasharkContinueButton';
+    button.className = 'btn btn-default alphasharkStartButton';
+    button.textContent = 'Continue';
+    button.onclick = function (e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      self.continueToNextWave();
+    };
+    card.appendChild(button);
+
+    host.appendChild(card);
+  },
+
+  _showWaveSplash: function () {
     if (this.destroyed || this.state !== 'active' || !this.scheduler) { return; }
+    var completed = this.scheduler.waveNumber;
+    var next = completed + 1;
+    this.state = 'wave-splash';
+    this._pausedForSize = false;
+    this._hideWaveBanner();
+    this._clearAnswerBoxFlash();
+    this._setInputEnabled(false, 'Wave ' + completed + ' complete');
+    this._setButtons('Pause', 'End', false, true);
+    this._renderWaveSplash(completed, next);
+    if (this.startOverlay) { this.startOverlay.hidden = false; }
+    var button = document.getElementById('alphasharkContinueButton');
+    if (button) { try { button.focus(); } catch (e) {} }
+  },
+
+  continueToNextWave: function () {
+    if (this.destroyed || this.state !== 'wave-splash') { return; }
+    this._loadNextWave();
+  },
+
+  _loadNextWave: function () {
+    if (this.destroyed || !this.scheduler ||
+        (this.state !== 'active' && this.state !== 'wave-splash')) { return; }
     var self = this;
     var token = this._generation;
     var nextWave = this.scheduler.waveNumber + 1;
@@ -566,7 +633,7 @@ Alphashark.prototype = {
       return;
     }
     if (sched.waveComplete) {
-      this._loadNextWave();
+      this._showWaveSplash();
     }
   },
 
@@ -645,6 +712,10 @@ Alphashark.prototype = {
       e.preventDefault();
       this.startGame();
     }
+    else if (this.state === 'wave-splash') {
+      e.preventDefault();
+      this.continueToNextWave();
+    }
     else if (this.state === 'active') {
       this._focusAnswerBox();
     }
@@ -655,7 +726,8 @@ Alphashark.prototype = {
   },
 
   onEndButton: function () {
-    if (this.state === 'active' || this.state === 'paused') {
+    if (this.state === 'active' || this.state === 'paused' ||
+        this.state === 'wave-splash') {
       this.endGame();
     }
     else if (this.state === 'game-over' || this.state === 'ended' ||
@@ -711,7 +783,8 @@ Alphashark.prototype = {
   },
 
   endGame: function () {
-    if (this.state !== 'active' && this.state !== 'paused') { return; }
+    if (this.state !== 'active' && this.state !== 'paused' &&
+        this.state !== 'wave-splash') { return; }
     if (this.engine && (this.engine.status === 'running' ||
                         this.engine.status === 'paused')) {
       this.engine.end();

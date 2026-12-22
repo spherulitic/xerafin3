@@ -130,8 +130,8 @@ test('workload, crossing time, wave sizes, and difficulty curves use the agreed 
   assert.strictEqual(AlphasharkScheduler.workloadFor(5, 6, cfg), 42);
   assert.strictEqual(AlphasharkScheduler.workloadFor(7, 6, cfg), 60);
 
-  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg), 10625);
-  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg), 14563);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg), 12625);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg), 16563);
   assert.ok(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg) >
             AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg));
 
@@ -235,8 +235,8 @@ test('early waves prefer lower-work sharks and scale crossing time by workload',
       assert.ok(b.travelMs > a.travelMs * 1.3 &&
                 b.travelMs - a.travelMs > 3000,
                 'two-solution shark gets materially more time');
-      assert.strictEqual(a.travelMs, 10625);
-      assert.strictEqual(b.travelMs, 14563);
+      assert.strictEqual(a.travelMs, 12625);
+      assert.strictEqual(b.travelMs, 16563);
     });
 });
 
@@ -251,7 +251,7 @@ test('wave-1 selection prefers a low-work question over a heavier preferred one'
   assert.strictEqual(first.spawned.ok, true);
   assert.strictEqual(first.spawned.question.alpha, 'GHIJKL');
   assert.strictEqual(first.workload, 6);
-  assert.strictEqual(first.travelMs, 10625);
+  assert.strictEqual(first.travelMs, 12625);
 
   solveAll(harness.engine);
   const second = harness.scheduler.tick(100000);
@@ -277,7 +277,7 @@ test('EOPRST is delayed until the board clears, then gets a solo full-time cross
   assert.strictEqual(solo.spawned.ok, true);
   assert.strictEqual(solo.spawned.question.alpha, 'EOPRST');
   assert.strictEqual(solo.workload, 60);
-  assert.strictEqual(solo.travelMs, 34250);
+  assert.strictEqual(solo.travelMs, 36250);
 
   solveAll(harness.engine);
   const done = harness.scheduler.tick(0);
@@ -350,6 +350,31 @@ test('a duplicate active alphagram is not spawned a second time', async function
   const second = harness.scheduler.tick(0);
   assert.strictEqual(second.spawned.ok, true);
   assert.strictEqual(second.spawned.question.alpha, 'ABCDEF');
+});
+
+test('clearing the board shortens the remaining cooldown to a short pause', async function () {
+  const harness = makeHarness([
+    makeQuestion('ABCDEF', 1),
+    makeQuestion('GHIJKL', 1)
+  ]);
+  await harness.scheduler.beginNextWave();
+  assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
+  assert.strictEqual(harness.scheduler.cooldownMs, 6400);
+
+  // While the shark is still active the full spawn interval remains.
+  assert.strictEqual(harness.scheduler.tick(16).spawned, null);
+  assert.strictEqual(harness.scheduler.cooldownMs, 6384);
+
+  solveAll(harness.engine);
+  const shortPause = harness.scheduler.tick(16);
+  assert.strictEqual(shortPause.spawned, null);
+  assert.strictEqual(shortPause.reason, 'cooldown');
+  assert.strictEqual(harness.scheduler.cooldownMs,
+                     harness.scheduler.config.emptyBoardPauseMs);
+
+  assert.strictEqual(harness.scheduler.tick(999).spawned, null);
+  assert.strictEqual(harness.scheduler.cooldownMs, 1);
+  assert.strictEqual(harness.scheduler.tick(1).spawned.ok, true);
 });
 
 test('pause freezes the spawn cooldown and resumes without losing the wave', async function () {
