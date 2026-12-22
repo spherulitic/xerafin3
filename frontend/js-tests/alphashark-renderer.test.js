@@ -295,6 +295,19 @@ test('the default asset manifest carries paths and frame/pivot metadata but stay
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.labelAnchor);
 });
 
+test('the shark sprite sheet file matches the manifest frame grid', function () {
+  const frames = ALPHASHARK_ASSET_MANIFEST.shark.frames;
+  const file = path.join(__dirname, '..', 'html', 'images', 'alphashark', 'shark.png');
+  const png = fs.readFileSync(file);
+  assert.strictEqual(png.toString('ascii', 1, 4), 'PNG');
+  assert.strictEqual(png.readUInt32BE(16), frames.cols * frames.width);
+  assert.strictEqual(png.readUInt32BE(20), frames.rows * frames.height);
+  assert.deepStrictEqual(frames.swim, [0, 1]);
+  assert.deepStrictEqual(frames.swallow, [2]);
+  assert.deepStrictEqual(frames.hit, [3]);
+  assert.deepStrictEqual(frames.defeat, [4, 5]);
+});
+
 test('optional art loads through the manifest and is drawn when available', function () {
   const { renderer, ctx } = makeRenderer({
     assetManifest: ENABLED_MANIFEST,

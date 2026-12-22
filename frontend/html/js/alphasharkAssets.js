@@ -27,13 +27,14 @@ var ALPHASHARK_ASSET_MANIFEST = {
     enabled: false,
     optional: true,
     frames: {
-      cols: 4,
-      rows: 2,
+      cols: 2,
+      rows: 3,
       width: 240,
       height: 120,
       swim: [0, 1],
-      hit: [2],
-      defeat: [3, 4, 5]
+      swallow: [2],
+      hit: [3],
+      defeat: [4, 5]
     },
     pivot: { x: 0.5, y: 0.5 },
     labelAnchor: { x: 0, y: -76 }
