@@ -29,7 +29,7 @@ function normalizeAlphasharkQuizInfo(quizinfo) {
 function alphasharkStateInProgress(state) {
   return state === 'loading' || state === 'active' ||
          state === 'paused' || state === 'loading-wave' ||
-         state === 'wave-splash';
+         state === 'wave-splash' || state === 'dying';
 }
 
 function alphasharkStateTerminal(state) {
@@ -64,6 +64,8 @@ function Alphashark(quizinfo) {
   this._boundDocumentKeydown = null;
   this._sounds = null;
   this._laserToggle = 0;
+  this._dyingElapsedMs = 0;
+  this._gameOverAnimationMs = 950;
   this.lastError = null;
 }
 
@@ -609,7 +611,17 @@ Alphashark.prototype = {
   },
 
   onFrame: function (dt, now) {
-    if (this.destroyed || this.state !== 'active' ||
+    if (this.destroyed) { return; }
+    if (this.state === 'dying') {
+      var dyingDt = Number(dt);
+      if (!isFinite(dyingDt) || dyingDt < 0) { dyingDt = 0; }
+      this._dyingElapsedMs += dyingDt;
+      if (this._dyingElapsedMs >= this._gameOverAnimationMs) {
+        this._showGameOverSplash();
+      }
+      return;
+    }
+    if (this.state !== 'active' ||
         !this.engine || !this.adapter || !this.scheduler) { return; }
     var events = [];
     var ticked = this.adapter.tick(dt);
@@ -623,7 +635,7 @@ Alphashark.prototype = {
     }
     this._emitEvents(events, now);
     if (this.engine.status === 'game-over') {
-      this._handleGameOver();
+      this._beginGameOverSequence();
       return;
     }
     if (!sched) { return; }
@@ -792,7 +804,20 @@ Alphashark.prototype = {
     this._finishTerminal('ended', null);
   },
 
-  _handleGameOver: function () {
+  _beginGameOverSequence: function () {
+    if (this.destroyed) { return; }
+    this.state = 'dying';
+    this._dyingElapsedMs = 0;
+    this._pausedForSize = false;
+    this._stopAnswerAreaTimer();
+    this._hideWaveBanner();
+    this._clearAnswerBoxFlash();
+    if (this.startOverlay) { this.startOverlay.hidden = true; }
+    this._setInputEnabled(false, 'Game over');
+    this._setButtons('Pause', 'End', false, false);
+  },
+
+  _showGameOverSplash: function () {
     if (this.destroyed) { return; }
     this.state = 'game-over';
     this._pausedForSize = false;
@@ -861,6 +886,10 @@ Alphashark.prototype = {
     }
     else if (this.state === 'ended') {
       snapshot.status = 'ended';
+    }
+    else if (this.state === 'dying') {
+      // Keep the canvas overlay hidden while the swallow animation plays.
+      snapshot.status = 'running';
     }
     else if (this.state === 'ready' || this.state === 'loading' ||
              this.state === 'error') {

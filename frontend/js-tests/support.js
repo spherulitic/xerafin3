@@ -180,6 +180,7 @@ function makeCanvasContext() {
     save: function () {},
     restore: function () {},
     translate: function () {},
+    scale: function () {},
     beginPath: function () {},
     closePath: function () {},
     moveTo: function () {},

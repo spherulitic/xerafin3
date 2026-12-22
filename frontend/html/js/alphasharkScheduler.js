@@ -28,7 +28,7 @@ AlphasharkScheduler.DEFAULT_CONFIG = {
   extraSolutionRecallUnits: 3,
 
   // Crossing time = base + workload * msPerWorkUnit * speedMultiplier.
-  baseCrossingMs: 10000,
+  baseCrossingMs: 12000,
   msPerWorkUnit: 350,
 
   // Wave difficulty ramps by wave number (not by a wave timer).

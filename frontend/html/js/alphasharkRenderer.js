@@ -308,9 +308,20 @@
 
     _addMissEffect: function (event, now) {
       var pos = this._positionForEvent(event);
+      var style = this._styleForEvent(event);
       this.effects.push({
         type: 'miss', start: now, duration: 520,
         x: pos.x, y: pos.y
+      });
+      // The shark lunges from its last position and briefly covers the
+      // submersible as it swallows it (then reveals the next life's vessel).
+      this.effects.push({
+        type: 'swallow', start: now, duration: 950,
+        fromX: pos.x, fromY: pos.y,
+        toX: Layout.LOGICAL_WIDTH - 72,
+        toY: Layout.LOGICAL_HEIGHT / 2,
+        style: style,
+        seed: Number(event.sharkId) || 1
       });
       this.effects.push({
         type: 'burst', start: now, duration: 380,
@@ -687,11 +698,12 @@
       ctx.restore();
     },
 
-    _drawSharkBody: function (ctx, x, y, style, now, phaseSeed) {
+    _drawSharkBody: function (ctx, x, y, style, now, phaseSeed, scale) {
       var sway = Math.sin(now / 180 + (Number(phaseSeed) || 0)) * 5;
 
       ctx.save();
       ctx.translate(x, y);
+      if (scale && scale !== 1) { ctx.scale(scale, scale); }
       ctx.lineJoin = 'round';
       ctx.strokeStyle = '#061720';
       ctx.lineWidth = 4;
@@ -883,6 +895,36 @@
                                    : (effect.color || '#bff4ff');
             ctx.fill();
           }
+          ctx.restore();
+        }
+        else if (effect.type === 'swallow') {
+          var sp = clamp01((now - effect.start) / effect.duration);
+          var sx, sy, scale, alpha;
+          if (sp < 0.38) {
+            var lunge = easeOut(sp / 0.38);
+            var glide = lunge * lunge * (3 - 2 * lunge);
+            sx = effect.fromX + (effect.toX - effect.fromX) * lunge;
+            sy = effect.fromY + (effect.toY - effect.fromY) * glide;
+            scale = 1 + 0.55 * lunge;
+            alpha = 1;
+          }
+          else if (sp < 0.78) {
+            sx = effect.toX;
+            sy = effect.toY;
+            var hold = (sp - 0.38) / 0.40;
+            scale = 1.55 + Math.sin(hold * Math.PI) * 0.12;
+            alpha = 1;
+          }
+          else {
+            var leave = (sp - 0.78) / 0.22;
+            sx = effect.toX + 18 * leave;
+            sy = effect.toY - 12 * leave;
+            scale = 1.67 - 0.9 * leave;
+            alpha = 1 - leave;
+          }
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          this._drawSharkBody(ctx, sx, sy, effect.style, now, effect.seed, scale);
           ctx.restore();
         }
         else if (effect.type === 'miss') {

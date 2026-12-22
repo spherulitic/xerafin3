@@ -130,8 +130,8 @@ test('workload, crossing time, wave sizes, and difficulty curves use the agreed 
   assert.strictEqual(AlphasharkScheduler.workloadFor(5, 6, cfg), 42);
   assert.strictEqual(AlphasharkScheduler.workloadFor(7, 6, cfg), 60);
 
-  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg), 12625);
-  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg), 16563);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg), 14625);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg), 18563);
   assert.ok(AlphasharkScheduler.crossingTimeFor(15, 1.25, cfg) >
             AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg));
 
@@ -232,11 +232,11 @@ test('early waves prefer lower-work sharks and scale crossing time by workload',
       const b = medium.scheduler.tick(0);
       assert.strictEqual(a.spawned.ok, true);
       assert.strictEqual(b.spawned.ok, true);
-      assert.ok(b.travelMs > a.travelMs * 1.3 &&
+      assert.ok(b.travelMs > a.travelMs * 1.25 &&
                 b.travelMs - a.travelMs > 3000,
                 'two-solution shark gets materially more time');
-      assert.strictEqual(a.travelMs, 12625);
-      assert.strictEqual(b.travelMs, 16563);
+      assert.strictEqual(a.travelMs, 14625);
+      assert.strictEqual(b.travelMs, 18563);
     });
 });
 
@@ -251,7 +251,7 @@ test('wave-1 selection prefers a low-work question over a heavier preferred one'
   assert.strictEqual(first.spawned.ok, true);
   assert.strictEqual(first.spawned.question.alpha, 'GHIJKL');
   assert.strictEqual(first.workload, 6);
-  assert.strictEqual(first.travelMs, 12625);
+  assert.strictEqual(first.travelMs, 14625);
 
   solveAll(harness.engine);
   const second = harness.scheduler.tick(100000);
@@ -277,7 +277,7 @@ test('EOPRST is delayed until the board clears, then gets a solo full-time cross
   assert.strictEqual(solo.spawned.ok, true);
   assert.strictEqual(solo.spawned.question.alpha, 'EOPRST');
   assert.strictEqual(solo.workload, 60);
-  assert.strictEqual(solo.travelMs, 36250);
+  assert.strictEqual(solo.travelMs, 38250);
 
   solveAll(harness.engine);
   const done = harness.scheduler.tick(0);

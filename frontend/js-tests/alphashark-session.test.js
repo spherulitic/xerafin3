@@ -391,22 +391,28 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
     try {
       await start(harness);
       game.onFrame(0, 1000);
-      game.onFrame(14000, 2000);
-      game.onFrame(14000, 3000);
-      game.onFrame(14000, 4000);
+      game.onFrame(16000, 2000);
+      game.onFrame(16000, 3000);
+      game.onFrame(16000, 4000);
       await drain();
 
-      assert.strictEqual(game.state, 'game-over');
+      assert.strictEqual(game.state, 'dying');
       assert.strictEqual(game.engine.status, 'game-over');
-      assert.strictEqual(game.getRenderSnapshot().status, 'game-over');
+      assert.strictEqual(game.getRenderSnapshot().status, 'running',
+                         'overlay waits for the swallow animation');
       assert.strictEqual(game.getRenderSnapshot().lives, 0);
       assert.strictEqual(server.submitCalls.length, 3);
       assert.strictEqual(server.submitCalls.every(function (c) { return c.correct === false; }),
                          true);
       assert.strictEqual(w.document.getElementById('answerBox').disabled, true);
+      assert.strictEqual(w.document.getElementById('rightButton').disabled, true);
+      assert.strictEqual(w.document.querySelectorAll('#invMissedDiv .invAlphaDiv').length, 3);
+
+      game.onFrame(1000, 5000);
+      assert.strictEqual(game.state, 'game-over');
+      assert.strictEqual(game.getRenderSnapshot().status, 'game-over');
       assert.strictEqual(w.document.getElementById('rightButton').textContent, 'New Game');
       assert.strictEqual(w.document.getElementById('leftButton').disabled, true);
-      assert.strictEqual(w.document.querySelectorAll('#invMissedDiv .invAlphaDiv').length, 3);
     } finally {
       game.destroy();
       w.close();

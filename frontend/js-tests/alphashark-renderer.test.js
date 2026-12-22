@@ -441,6 +441,7 @@ test('accepted, solved, and missed events create effects that expire', function 
   assert.ok(types.includes('projectile'));
   assert.ok(types.includes('burst'));
   assert.ok(types.includes('miss'));
+  assert.ok(types.includes('swallow'));
 
   renderer.render(1100);
   assert.ok(ctx.ops.some(function (op) { return op.op === 'stroke'; }));
@@ -449,6 +450,8 @@ test('accepted, solved, and missed events create effects that expire', function 
     return op.op === 'fillRect' && typeof op.style === 'string' &&
            op.style.indexOf('rgba(220, 20, 60') === 0;
   }));
+  renderer.render(1400);
+  renderer.render(1800);
 
   renderer.render(2000);
   assert.deepStrictEqual(renderer.effects, []);
