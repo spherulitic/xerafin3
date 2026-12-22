@@ -28,17 +28,22 @@ AlphasharkScheduler.DEFAULT_CONFIG = {
   extraSolutionRecallUnits: 3,
 
   // Crossing time = base + workload * msPerWorkUnit * speedMultiplier.
-  baseCrossingMs: 12000,
-  msPerWorkUnit: 350,
+  // Both work terms are scaled together so the fish swim ~20% slower.
+  baseCrossingMs: 15000,
+  msPerWorkUnit: 437.5,
 
   // Wave difficulty ramps by wave number (not by a wave timer).
-  baseMaxWorkload: 18,
+  initialSpawnCount: 2,
+  baseMinBoardWorkload: 18,
+  minBoardWorkloadPerWave: 4,
+  maxMinBoardWorkload: 50,
+  baseMaxWorkload: 36,
   maxWorkloadPerWave: 6,
-  maxWorkload: 66,
+  maxWorkload: 90,
   basePreferredSolutions: 2,
   preferredSolutionsPerWave: 1,
   maxPreferredSolutions: 5,
-  baseTargetWorkload: 8,
+  baseTargetWorkload: 16,
   targetWorkloadPerWave: 7,
   baseSpawnIntervalMs: 6400,
   spawnIntervalReductionPerWave: 350,
@@ -46,6 +51,9 @@ AlphasharkScheduler.DEFAULT_CONFIG = {
   // When the board is empty, don't make the player wait out the rest of the
   // full spawn interval before the next shark in the wave.
   emptyBoardPauseMs: 1000,
+  // When below the minimum desired on-screen workload, spawn sooner than the
+  // normal wave cooldown (but not instantly).
+  lowWorkloadPauseMs: 1000,
   speedMultiplierBase: 1.25,
   speedMultiplierReductionPerWave: 0.07,
   minSpeedMultiplier: 0.85
@@ -60,7 +68,8 @@ AlphasharkScheduler.mergeConfig = function (custom) {
     if (!isFinite(value)) { value = defaults[key]; }
     if (key === 'laneCount' || key === 'waveBaseSize' ||
         key === 'waveSizeGrowth' || key === 'maxWaveSize' ||
-        key === 'maxWaves' || key === 'maxPreferredSolutions') {
+        key === 'maxWaves' || key === 'maxPreferredSolutions' ||
+        key === 'initialSpawnCount') {
       value = Math.floor(value);
     }
     if (key === 'laneCount' || key === 'waveBaseSize' ||
@@ -115,6 +124,11 @@ AlphasharkScheduler.difficultyForWave = function (waveNumber, config) {
   var step = wave - 1;
   var maxWorkload = Math.min(config.maxWorkload,
                               config.baseMaxWorkload + step * config.maxWorkloadPerWave);
+  var minBoardWorkload = Math.min(
+    config.maxMinBoardWorkload,
+    config.baseMinBoardWorkload + step * config.minBoardWorkloadPerWave
+  );
+  minBoardWorkload = Math.min(minBoardWorkload, maxWorkload);
   var preferredMaxSolutions = Math.min(
     config.maxPreferredSolutions,
     config.basePreferredSolutions + step * config.preferredSolutionsPerWave
@@ -134,6 +148,7 @@ AlphasharkScheduler.difficultyForWave = function (waveNumber, config) {
   return {
     wave: wave,
     maxWorkload: maxWorkload,
+    minBoardWorkload: minBoardWorkload,
     preferredMaxSolutions: Math.floor(preferredMaxSolutions),
     targetWorkload: targetWorkload,
     spawnIntervalMs: spawnIntervalMs,
@@ -158,6 +173,7 @@ AlphasharkScheduler.prototype = {
     this.complete = false;
     this.completionReason = null;
     this.cooldownMs = 0;
+    this._openingSpawnsRemaining = 0;
     this.spawnedCount = 0;
     this.lastSpawn = null;
     this.lastError = null;
@@ -227,6 +243,8 @@ AlphasharkScheduler.prototype = {
         self.waveQuestions = questions;
         self.waveActive = true;
         self.cooldownMs = 0;
+        self._openingSpawnsRemaining = Math.max(
+          0, Math.min(Math.floor(self.config.initialSpawnCount), questions.length));
         return {
           ok: true, started: true, done: false, wave: self.waveNumber,
           questions: self.waveQuestions.slice()
@@ -300,15 +318,6 @@ AlphasharkScheduler.prototype = {
       return result;
     }
 
-    if (activeSharks.length === 0 && this.waveQuestions.length > 0 &&
-        this.cooldownMs > this.config.emptyBoardPauseMs) {
-      this.cooldownMs = this.config.emptyBoardPauseMs;
-    }
-    if (this.cooldownMs > 0) {
-      result.reason = 'cooldown';
-      return result;
-    }
-
     var difficulty = AlphasharkScheduler.difficultyForWave(this.waveNumber, this.config);
     var activeAlphas = Object.create(null);
     var activeLanes = Object.create(null);
@@ -322,6 +331,20 @@ AlphasharkScheduler.prototype = {
         active.alpha ? active.alpha.length : 0,
         this.config
       );
+    }
+
+    if (this.waveQuestions.length > 0 && activeSharks.length === 0 &&
+        this.cooldownMs > this.config.emptyBoardPauseMs) {
+      this.cooldownMs = this.config.emptyBoardPauseMs;
+    }
+    else if (this.waveQuestions.length > 0 && activeSharks.length > 0 &&
+             activeWorkload < difficulty.minBoardWorkload &&
+             this.cooldownMs > this.config.lowWorkloadPauseMs) {
+      this.cooldownMs = this.config.lowWorkloadPauseMs;
+    }
+    if (this.cooldownMs > 0) {
+      result.reason = 'cooldown';
+      return result;
     }
 
     var freeLanes = [];
@@ -412,7 +435,11 @@ AlphasharkScheduler.prototype = {
     }
 
     this._removeWaveQuestion(choice.question);
-    this.cooldownMs = difficulty.spawnIntervalMs;
+    if (this._openingSpawnsRemaining > 0) {
+      this._openingSpawnsRemaining -= 1;
+    }
+    this.cooldownMs = (this._openingSpawnsRemaining > 0)
+      ? 0 : difficulty.spawnIntervalMs;
     this.spawnedCount += 1;
     this.lastSpawn = {
       wave: this.waveNumber,

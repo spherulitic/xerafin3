@@ -222,18 +222,23 @@ test('starts a wave, spawns sharks, accepts solutions, and reaches quiz complete
       game.onFrame(0, 1000);
       let snapshot = game.getRenderSnapshot();
       assert.strictEqual(snapshot.sharks.length, 1);
-      assert.strictEqual(snapshot.sharks[0].alpha, 'ABCDEF');
+      assert.strictEqual(snapshot.sharks[0].alpha, 'ABCDEG');
+      const twoWords = snapshot.sharks[0].answers.slice();
 
       submitWord(w, 'ZZZZZZ');
       assert.strictEqual(box.classList.contains('flashWrong'), true);
       assert.strictEqual(server.submitCalls.length, 0);
 
-      submitWord(w, 'ABCDEF');
+      submitWord(w, twoWords[0]);
       await drain();
       assert.strictEqual(box.classList.contains('flashCorrect'), true);
+      assert.strictEqual(w.document.getElementById('invAlphaDivABCDEG').parentNode.id,
+                         'invCurDiv');
+      submitWord(w, twoWords[1]);
+      await drain();
       assert.strictEqual(server.submitCalls.length, 1);
       assert.strictEqual(server.submitCalls[0].correct, true);
-      assert.strictEqual(w.document.getElementById('invAlphaDivABCDEF').parentNode.id,
+      assert.strictEqual(w.document.getElementById('invAlphaDivABCDEG').parentNode.id,
                          'invSolvedDiv');
       assert.ok(played.some(function (src) { return src.indexOf('laserShot') !== -1; }));
       assert.ok(played.some(function (src) { return src.indexOf('chimeMilestone') !== -1; }));
@@ -242,18 +247,13 @@ test('starts a wave, spawns sharks, accepts solutions, and reaches quiz complete
       game.onFrame(6400, 2000);
       snapshot = game.getRenderSnapshot();
       assert.strictEqual(snapshot.sharks.length, 1);
-      assert.strictEqual(snapshot.sharks[0].alpha, 'ABCDEG');
-      const twoWords = snapshot.sharks[0].answers.slice();
+      assert.strictEqual(snapshot.sharks[0].alpha, 'ABCDEF');
 
-      submitWord(w, twoWords[0]);
+      submitWord(w, 'ABCDEF');
       await drain();
-      assert.strictEqual(w.document.getElementById('invAlphaDivABCDEG').parentNode.id,
-                         'invCurDiv');
-      submitWord(w, twoWords[1]);
-      await drain();
-      assert.strictEqual(w.document.getElementById('invAlphaDivABCDEG').parentNode.id,
-                         'invSolvedDiv');
       assert.strictEqual(server.submitCalls.length, 2);
+      assert.strictEqual(w.document.getElementById('invAlphaDivABCDEF').parentNode.id,
+                         'invSolvedDiv');
 
       game.onFrame(0, 3000);
       await drain();
@@ -394,7 +394,7 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
       game.onFrame(0, now);
       now += 1000;
       for (let life = 0; life < 3; life++) {
-        game.onFrame(16000, now);
+        game.onFrame(20000, now);
         now += 1000;
         if (life < 2) {
           assert.strictEqual(game.state, 'bite');
@@ -447,7 +447,7 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
       game.onFrame(6400, 2000); // second shark spawns while the first is active
       assert.strictEqual(game.getRenderSnapshot().sharks.length, 2);
 
-      game.onFrame(9000, 3000); // first shark reaches the player; second is mid-lane
+      game.onFrame(14000, 3000); // first shark reaches the player; second is mid-lane
       assert.strictEqual(game.state, 'bite');
       assert.strictEqual(game.engine.status, 'running');
       assert.strictEqual(game.engine.lives, 2);
