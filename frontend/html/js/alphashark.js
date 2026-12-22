@@ -34,6 +34,8 @@ function Alphashark(quizinfo) {
   this.answerArea = new AnswerArea(this);
   this.wrapper = null;
   this.stage = null;
+  this.startOverlay = null;
+  this.renderer = null;
 }
 
 Alphashark.prototype = {
@@ -53,9 +55,30 @@ Alphashark.prototype = {
     stage.className = 'alphasharkStage';
     wrapper.appendChild(stage);
 
+    var canvas = document.createElement('canvas');
+    canvas.id = 'alphasharkCanvas';
+    canvas.className = 'alphasharkCanvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    stage.appendChild(canvas);
+
+    var startOverlay = document.createElement('div');
+    startOverlay.id = 'alphasharkStartOverlay';
+    startOverlay.className = 'alphasharkStartOverlay';
+    stage.appendChild(startOverlay);
+
     this.wrapper = wrapper;
     this.stage = stage;
+    this.startOverlay = startOverlay;
     this.renderStartScreen();
+
+    var self = this;
+    if (typeof AlphasharkRenderer === 'function') {
+      this.renderer = new AlphasharkRenderer(canvas, {
+        container: stage,
+        getSnapshot: function () { return self.getRenderSnapshot(); }
+      });
+      this.renderer.start();
+    }
 
     // gCreateElemArray resolves the parent by global name, matching the other
     // AnswerArea users.
@@ -78,8 +101,9 @@ Alphashark.prototype = {
   },
 
   renderStartScreen: function () {
-    if (!this.stage) { return; }
-    this.stage.innerHTML = '';
+    var host = this.startOverlay || this.stage;
+    if (!host) { return; }
+    host.innerHTML = '';
 
     var card = document.createElement('div');
     card.className = 'alphasharkStart';
@@ -106,7 +130,19 @@ Alphashark.prototype = {
     status.textContent = 'Preparing the reef. Gameplay is still being wired up.';
     card.appendChild(status);
 
-    this.stage.appendChild(card);
+    host.appendChild(card);
+  },
+
+  // The engine/session stories will replace this with engine.getSnapshot().
+  getRenderSnapshot: function () {
+    return {
+      status: 'ready',
+      lives: 3,
+      score: 0,
+      streak: 0,
+      sharks: [],
+      finished: []
+    };
   },
 
   setQuizInfo: function (quizinfo) {
@@ -142,6 +178,10 @@ Alphashark.prototype = {
     this.state = 'destroyed';
     if (this.answerArea && typeof this.answerArea.clearAnswersTimer !== 'undefined') {
       clearTimeout(this.answerArea.clearAnswersTimer);
+    }
+    if (this.renderer) {
+      this.renderer.destroy();
+      this.renderer = null;
     }
     if (this.wrapper && window.alphasharkWrapper === this.wrapper) {
       try { delete window.alphasharkWrapper; }
