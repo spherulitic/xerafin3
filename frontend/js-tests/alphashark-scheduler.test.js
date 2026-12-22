@@ -152,6 +152,40 @@ test('workload, crossing time, wave sizes, and difficulty curves use the agreed 
   assert.strictEqual(late.maxWorkload, 66);
   assert.strictEqual(late.spawnIntervalMs, cfg.minSpawnIntervalMs);
   assert.strictEqual(late.speedMultiplier, cfg.minSpeedMultiplier);
+  assert.strictEqual(cfg.maxWaves, 25);
+});
+
+test('maxWaves ends the run as a victory without requesting another wave', async function () {
+  const harness = makeHarness([
+    makeQuestion('ABCDEF', 1),
+    makeQuestion('GHIJKL', 1),
+    makeQuestion('MNOPQR', 1)
+  ], {
+    config: { waveBaseSize: 1, waveSizeGrowth: 0, maxWaveSize: 1, maxWaves: 2 }
+  });
+
+  await harness.scheduler.beginNextWave();
+  const first = await completeWave(harness);
+  assert.strictEqual(first.waveComplete, true);
+  assert.strictEqual(first.done, false);
+  assert.strictEqual(first.wave, 1);
+
+  const wave2 = await harness.scheduler.beginNextWave();
+  assert.strictEqual(wave2.started, true);
+  assert.strictEqual(wave2.wave, 2);
+  const second = await completeWave(harness);
+  assert.strictEqual(second.waveComplete, true);
+  assert.strictEqual(second.done, true);
+  assert.strictEqual(second.reason, 'victory');
+  assert.strictEqual(second.completionReason, 'victory');
+  assert.strictEqual(harness.scheduler.complete, true);
+  assert.strictEqual(harness.scheduler.completionReason, 'victory');
+  assert.deepStrictEqual(harness.adapter.requestedSizes, [1, 1]);
+  assert.strictEqual(harness.adapter.allQuestions.length, 1, 'no wave 3 request');
+
+  const after = harness.scheduler.tick(0);
+  assert.strictEqual(after.done, true);
+  assert.strictEqual(after.reason, 'done');
 });
 
 test('loads one locked wave at a time and progresses 4 -> 6 questions', async function () {

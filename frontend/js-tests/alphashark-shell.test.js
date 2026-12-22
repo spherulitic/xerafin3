@@ -66,12 +66,17 @@ test('opening Alphashark creates a floatable 1_h panel with the shared answer ar
     assert.ok(w.document.getElementById('alphasharkSizePrompt'));
     assert.strictEqual(w.document.getElementById('alphasharkSizePrompt').hidden, false,
                        'zero-sized jsdom stage should show the expand prompt');
+    assert.ok(w.document.getElementById('alphasharkWaveBanner'));
+    assert.strictEqual(w.document.getElementById('alphasharkWaveBanner').hidden, true);
     assert.ok(w.alphashark.renderer);
     assert.strictEqual(w.alphashark.tooSmall, true);
     assert.strictEqual(w.document.getElementById('alphasharkQuizName').textContent, 'My Quiz');
+    assert.strictEqual(w.document.getElementById('alphasharkStartStatus').textContent,
+                       'Press Enter to begin.');
+    assert.ok(w.document.getElementById('alphasharkStartButton'));
 
     assert.ok(w.document.getElementById('answerBox'));
-    assert.strictEqual(w.document.getElementById('answerBox').disabled, true);
+    assert.strictEqual(w.document.getElementById('answerBox').disabled, false);
     assert.strictEqual(w.document.getElementById('leftButton').textContent, 'Pause');
     assert.strictEqual(w.document.getElementById('rightButton').textContent, 'End');
     assert.strictEqual(w.document.getElementById('leftButton').disabled, true);
@@ -108,7 +113,7 @@ test('a different quiz during an active game prompts before replacing', function
   const w = makeShellWindow();
   try {
     w.initAlphashark({ quizid: 1, quizname: 'First Quiz' });
-    w.alphashark.start();
+    w.alphashark.state = 'active';
     const first = w.alphashark;
     const prompts = [];
     w.confirm = function (message) {

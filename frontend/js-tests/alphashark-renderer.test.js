@@ -345,7 +345,7 @@ test('pause, game-over, and ended states draw their overlays', function () {
                                 sharks: [], finished: [] });
   renderer.render(10);
   assert.ok(texts(ctx).includes('PAUSED'));
-  assert.ok(texts(ctx).includes('Take a breath.'));
+  assert.ok(texts(ctx).includes('Click Resume to continue.'));
 
   ctx.ops.length = 0;
   renderer.setPreviewSnapshot({ status: 'game-over', lives: 0, score: 120, streak: 0,
@@ -353,12 +353,38 @@ test('pause, game-over, and ended states draw their overlays', function () {
   renderer.render(20);
   assert.ok(texts(ctx).includes('GAME OVER'));
   assert.ok(texts(ctx).includes('Score: 120'));
+  assert.ok(texts(ctx).includes('Press Enter to play again'));
 
   ctx.ops.length = 0;
   renderer.setPreviewSnapshot({ status: 'ended', lives: 2, score: 40, streak: 0,
                                 sharks: [], finished: [] });
   renderer.render(30);
   assert.ok(texts(ctx).includes('GAME ENDED'));
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'quiz-complete', lives: 2, score: 80, streak: 1,
+                                sharks: [], finished: [] });
+  renderer.render(40);
+  assert.ok(texts(ctx).includes('QUIZ COMPLETE'));
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'victory', lives: 2, score: 900, streak: 4,
+                                maxWaves: 25, sharks: [], finished: [] });
+  renderer.render(50);
+  assert.ok(texts(ctx).includes('VICTORY!'));
+  assert.ok(texts(ctx).includes('25 waves cleared!'));
+});
+
+test('resize invokes the optional onResize callback even when tooSmall does not change', function () {
+  const calls = [];
+  const { renderer } = makeRenderer({
+    onResize: function (layout) { calls.push(layout.arenaCss.width); }
+  });
+  const initial = calls.length;
+  renderer.resize(800, 600, 1);
+  renderer.resize(900, 600, 1);
+  assert.ok(calls.length >= initial + 2);
+  assert.strictEqual(calls[calls.length - 1], 900);
 });
 
 test('the renderer script loads before its sibling layout/assets scripts without require', function () {

@@ -18,6 +18,8 @@ AlphasharkScheduler.DEFAULT_CONFIG = {
   waveBaseSize: 4,
   waveSizeGrowth: 2,
   maxWaveSize: 20,
+  // Optional run cap; 0/null disables the cap. 25 waves = 428 sharks.
+  maxWaves: 25,
 
   // Four logical lanes are available in the current arena.
   laneCount: 4,
@@ -55,7 +57,7 @@ AlphasharkScheduler.mergeConfig = function (custom) {
     if (!isFinite(value)) { value = defaults[key]; }
     if (key === 'laneCount' || key === 'waveBaseSize' ||
         key === 'waveSizeGrowth' || key === 'maxWaveSize' ||
-        key === 'maxPreferredSolutions') {
+        key === 'maxWaves' || key === 'maxPreferredSolutions') {
       value = Math.floor(value);
     }
     if (key === 'laneCount' || key === 'waveBaseSize' ||
@@ -151,6 +153,7 @@ AlphasharkScheduler.prototype = {
     this.waveActive = false;
     this.loadingWave = false;
     this.complete = false;
+    this.completionReason = null;
     this.cooldownMs = 0;
     this.spawnedCount = 0;
     this.lastSpawn = null;
@@ -206,9 +209,10 @@ AlphasharkScheduler.prototype = {
           if (typeof self.adapter.isExhausted === 'function' &&
               self.adapter.isExhausted()) {
             self.complete = true;
+            self.completionReason = 'exhausted';
             return {
               ok: true, started: false, done: true, wave: self.waveNumber,
-              questions: []
+              questions: [], completionReason: 'exhausted'
             };
           }
           return {
@@ -219,6 +223,7 @@ AlphasharkScheduler.prototype = {
         self.waveNumber = nextWave;
         self.waveQuestions = questions;
         self.waveActive = true;
+        self.cooldownMs = 0;
         return {
           ok: true, started: true, done: false, wave: self.waveNumber,
           questions: self.waveQuestions.slice()
@@ -242,6 +247,7 @@ AlphasharkScheduler.prototype = {
       spawned: null,
       events: [],
       done: this.complete,
+      completionReason: this.completionReason,
       wave: this.waveNumber,
       waveComplete: false,
       waveActive: this.waveActive,
@@ -273,11 +279,17 @@ AlphasharkScheduler.prototype = {
       this.waveActive = false;
       result.waveComplete = true;
       result.waveActive = false;
-      if (typeof this.adapter.isExhausted === 'function' &&
-          this.adapter.isExhausted()) {
+      var exhausted = (typeof this.adapter.isExhausted === 'function' &&
+                       this.adapter.isExhausted());
+      var maxWaves = Number(this.config.maxWaves);
+      var victory = isFinite(maxWaves) && maxWaves > 0 &&
+                    this.waveNumber >= maxWaves;
+      if (exhausted || victory) {
         this.complete = true;
+        this.completionReason = victory ? 'victory' : 'exhausted';
         result.done = true;
-        result.reason = 'done';
+        result.reason = victory ? 'victory' : 'done';
+        result.completionReason = this.completionReason;
       }
       else {
         result.reason = 'wave-complete';
@@ -417,6 +429,7 @@ AlphasharkScheduler.prototype = {
       waveActive: this.waveActive,
       loadingWave: this.loadingWave,
       complete: this.complete,
+      completionReason: this.completionReason,
       cooldownMs: this.cooldownMs,
       spawnedCount: this.spawnedCount,
       remainingInWave: this.waveQuestions.length,

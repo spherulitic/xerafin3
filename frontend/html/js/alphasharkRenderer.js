@@ -137,6 +137,7 @@
     this.onFrame = (typeof options.onFrame === 'function') ? options.onFrame : null;
     this.onTooSmallChange = (typeof options.onTooSmallChange === 'function')
       ? options.onTooSmallChange : null;
+    this.onResize = (typeof options.onResize === 'function') ? options.onResize : null;
     this.assetManifest = options.assetManifest || Manifest;
     this.ImageCtor = options.Image ||
       ((typeof Image === 'function') ? Image : null);
@@ -362,6 +363,7 @@
         this._lastTooSmall = this.layout.tooSmall;
         if (this.onTooSmallChange) { this.onTooSmallChange(this.layout.tooSmall, this.layout); }
       }
+      if (this.onResize) { this.onResize(this.layout); }
       return this.layout;
     },
 
@@ -407,6 +409,7 @@
       this.onFrame = null;
       this.snapshotProvider = null;
       this.onTooSmallChange = null;
+      this.onResize = null;
       this._lastSnapshot = null;
       this.effects = [];
       this._sharkPositions = {};
@@ -900,7 +903,8 @@
 
     _drawOverlays: function (ctx, snapshot, layout) {
       var status = snapshot && snapshot.status;
-      if (status !== 'paused' && status !== 'game-over' && status !== 'ended') {
+      if (status !== 'paused' && status !== 'game-over' && status !== 'ended' &&
+          status !== 'quiz-complete' && status !== 'victory') {
         return;
       }
       var title = '';
@@ -909,21 +913,31 @@
         ? Number(snapshot.score) : 0;
       if (status === 'paused') {
         title = 'PAUSED';
-        lines = ['Take a breath.'];
+        lines = ['Click Resume to continue.'];
       }
       else if (status === 'game-over') {
         title = 'GAME OVER';
-        lines = ['Score: ' + score];
+        lines = ['Score: ' + score, 'Press Enter to play again'];
+      }
+      else if (status === 'quiz-complete') {
+        title = 'QUIZ COMPLETE';
+        lines = ['Score: ' + score, 'Press Enter to play again'];
+      }
+      else if (status === 'victory') {
+        title = 'VICTORY!';
+        var cleared = (snapshot && Number(snapshot.maxWaves) > 0)
+          ? Number(snapshot.maxWaves) : 25;
+        lines = ['Score: ' + score, cleared + ' waves cleared!', 'Press Enter to play again'];
       }
       else {
         title = 'GAME ENDED';
-        lines = ['Score: ' + score];
+        lines = ['Score: ' + score, 'Press Enter to play again'];
       }
 
       var width = Layout.LOGICAL_WIDTH;
       var height = Layout.LOGICAL_HEIGHT;
-      var panelWidth = 540;
-      var panelHeight = lines.length > 1 ? 220 : 190;
+      var panelWidth = 560;
+      var panelHeight = lines.length <= 1 ? 190 : (lines.length === 2 ? 220 : 260);
       var panelX = (width - panelWidth) / 2;
       var panelY = (height - panelHeight) / 2;
 
