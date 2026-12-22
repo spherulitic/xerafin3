@@ -125,7 +125,8 @@ function makeSessionWindow(options) {
     getCalls: [],
     newQuizCalls: [],
     submitCalls: [],
-    releaseCalls: []
+    releaseCalls: [],
+    failSubmit: options.failSubmit || 0
   };
 
   w.fetchWithAuth = function (url, fetchOptions) {
@@ -150,6 +151,10 @@ function makeSessionWindow(options) {
     }
     if (url === 'submitQuestion') {
       server.submitCalls.push(body);
+      if (server.failSubmit > 0) {
+        server.failSubmit--;
+        return Promise.reject(new Error('HTTP 500'));
+      }
       return Promise.resolve(okResponse({
         qAnswered: 1, startScore: 0, score: 0, cardboxUpdated: false,
         aux: { alpha: body.question, aux: {} }
@@ -332,6 +337,37 @@ test('pause freezes state, End releases the run, and New Game restarts cleanly',
     }
   });
 
+test('terminal review tabs support keyboard navigation without affecting the game',
+  async function () {
+    const harness = makeSessionWindow({ questions: makeOneSolutionQuestions(8) });
+    const w = harness.w;
+    const game = harness.game;
+    try {
+      await start(harness);
+      game.onFrame(0, 1000);
+      game.endGame();
+      await drain();
+      assert.strictEqual(game.state, 'ended');
+      assert.strictEqual(w.document.getElementById('rightButton').textContent, 'New Game');
+      assert.strictEqual(w.document.activeElement, w.document.getElementById('rightButton'));
+
+      const tabs = w.document.getElementById('invTabs');
+      assert.strictEqual(tabs.getAttribute('role'), 'tablist');
+      const cur = tabs.querySelector('a[href="#invCurDiv"]');
+      const solved = tabs.querySelector('a[href="#invSolvedDiv"]');
+      cur.focus();
+      cur.dispatchEvent(new w.KeyboardEvent('keydown', {
+        key: 'ArrowRight', bubbles: true, cancelable: true
+      }));
+      assert.strictEqual(w.document.activeElement, solved);
+      assert.strictEqual(solved.getAttribute('aria-selected'), 'true');
+      assert.strictEqual(game.state, 'ended', 'review navigation does not resume play');
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
 test('review entries persist across New Game and append until the panel is destroyed',
   async function () {
     const harness = makeSessionWindow({ questions: makeOneSolutionQuestions(8) });
@@ -363,6 +399,84 @@ test('review entries persist across New Game and append until the panel is destr
       assert.strictEqual(w.document.querySelectorAll('#invSolvedDiv .invAlphaDiv').length, 2,
                          'new answers append to the same AnswerArea');
     } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
+test('a completed submission is not resubmitted after End, New Game, or panel close',
+  async function () {
+    const harness = makeSessionWindow({ questions: makeOneSolutionQuestions(8) });
+    const w = harness.w;
+    const game = harness.game;
+    const server = harness.server;
+    try {
+      await start(harness);
+      game.onFrame(0, 1000);
+      const snapshot = game.getRenderSnapshot();
+      submitWord(w, snapshot.sharks[0].answers[0]);
+      await drain();
+      assert.strictEqual(server.submitCalls.length, 1);
+      assert.strictEqual(server.submitCalls[0].correct, true);
+
+      game.endGame();
+      await drain();
+      assert.strictEqual(server.submitCalls.length, 1);
+
+      await game.startGame();
+      await drain();
+      assert.strictEqual(game.state, 'active');
+      assert.strictEqual(server.submitCalls.length, 1);
+
+      game.destroy();
+      await drain();
+      assert.strictEqual(game.state, 'destroyed');
+      assert.strictEqual(server.submitCalls.length, 1);
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
+test('a failed submission keeps retrying after panel close and still updates progress',
+  async function () {
+    const harness = makeSessionWindow({
+      questions: [questionPayload('ABCDEF', 1)],
+      failSubmit: 1
+    });
+    const w = harness.w;
+    const game = harness.game;
+    const server = harness.server;
+    const timers = [];
+    const nativeSetTimeout = w.setTimeout;
+    w.setTimeout = function (fn, ms) {
+      timers.push({ fn: fn, ms: ms });
+      return timers.length;
+    };
+    try {
+      await start(harness);
+      game.onFrame(0, 1000);
+      const snapshot = game.getRenderSnapshot();
+      submitWord(w, snapshot.sharks[0].answers[0]);
+      await drain();
+      assert.strictEqual(server.submitCalls.length, 1);
+      assert.strictEqual(server.submitCalls[0].correct, true);
+      const retry = timers.filter(function (timer) { return timer.ms === 10000; }).pop();
+      assert.ok(retry, 'the failed submission scheduled a retry');
+
+      game.destroy();
+      await drain();
+      assert.strictEqual(game.state, 'destroyed');
+      assert.strictEqual(server.submitCalls.length, 1);
+
+      retry.fn();
+      await drain();
+      assert.strictEqual(server.submitCalls.length, 2);
+      assert.strictEqual(server.submitCalls[1].question, 'ABCDEF');
+      assert.strictEqual(server.submitCalls[1].correct, true);
+      assert.strictEqual(game.state, 'destroyed', 'the retry does not resurrect the UI');
+    } finally {
+      w.setTimeout = nativeSetTimeout;
       game.destroy();
       w.close();
     }
