@@ -45,7 +45,7 @@ AlphasharkScheduler.DEFAULT_CONFIG = {
   maxPreferredSolutions: 5,
   baseTargetWorkload: 16,
   targetWorkloadPerWave: 7,
-  baseSpawnIntervalMs: 6400,
+  baseSpawnIntervalMs: 10000,
   spawnIntervalReductionPerWave: 350,
   minSpawnIntervalMs: 1000,
   // When the board is empty, don't make the player wait out the rest of the
@@ -53,7 +53,7 @@ AlphasharkScheduler.DEFAULT_CONFIG = {
   emptyBoardPauseMs: 1000,
   // When below the minimum desired on-screen workload, spawn sooner than the
   // normal wave cooldown (but not instantly).
-  lowWorkloadPauseMs: 1000,
+  lowWorkloadPauseMs: 7000,
   speedMultiplierBase: 1.25,
   speedMultiplierReductionPerWave: 0.07,
   minSpeedMultiplier: 0.85

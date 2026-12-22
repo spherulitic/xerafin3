@@ -140,7 +140,7 @@ test('workload, crossing time, wave sizes, and difficulty curves use the agreed 
   assert.strictEqual(wave1.minBoardWorkload, 18);
   assert.strictEqual(wave1.preferredMaxSolutions, 2);
   assert.strictEqual(wave1.targetWorkload, 16);
-  assert.strictEqual(wave1.spawnIntervalMs, 6400);
+  assert.strictEqual(wave1.spawnIntervalMs, 10000);
   assert.strictEqual(wave1.speedMultiplier, 1.25);
   assert.strictEqual(cfg.initialSpawnCount, 2);
 
@@ -149,14 +149,16 @@ test('workload, crossing time, wave sizes, and difficulty curves use the agreed 
   assert.strictEqual(wave4.minBoardWorkload, 30);
   assert.strictEqual(wave4.preferredMaxSolutions, 5);
   assert.strictEqual(wave4.targetWorkload, 37);
-  assert.strictEqual(wave4.spawnIntervalMs, 5350);
+  assert.strictEqual(wave4.spawnIntervalMs, 8950);
 
   const late = AlphasharkScheduler.difficultyForWave(9, cfg);
   assert.strictEqual(late.maxWorkload, 84);
   assert.strictEqual(late.minBoardWorkload, 50);
-  assert.strictEqual(late.spawnIntervalMs, 3600);
+  assert.strictEqual(late.spawnIntervalMs, 7200);
   assert.strictEqual(late.speedMultiplier, cfg.minSpeedMultiplier);
-  const capped = AlphasharkScheduler.difficultyForWave(20, cfg);
+  const wave20 = AlphasharkScheduler.difficultyForWave(20, cfg);
+  assert.strictEqual(wave20.spawnIntervalMs, 3350);
+  const capped = AlphasharkScheduler.difficultyForWave(30, cfg);
   assert.strictEqual(capped.spawnIntervalMs, cfg.minSpawnIntervalMs);
   assert.strictEqual(capped.maxWorkload, cfg.maxWorkload);
   assert.strictEqual(capped.minBoardWorkload, cfg.maxMinBoardWorkload);
@@ -319,7 +321,7 @@ test('concurrent workload is capped and partial progress frees capacity', async 
   assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
   assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
   assert.strictEqual(harness.engine.getSnapshot().sharks.length, 2);
-  assert.strictEqual(harness.scheduler.cooldownMs, 6400);
+  assert.strictEqual(harness.scheduler.cooldownMs, 10000);
 
   const blocked = harness.scheduler.tick(100000);
   assert.strictEqual(blocked.spawned, null);
@@ -369,11 +371,11 @@ test('clearing the board shortens the remaining cooldown to a short pause', asyn
   ], { config: { initialSpawnCount: 0, baseMinBoardWorkload: 0 } });
   await harness.scheduler.beginNextWave();
   assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
-  assert.strictEqual(harness.scheduler.cooldownMs, 6400);
+  assert.strictEqual(harness.scheduler.cooldownMs, 10000);
 
   // While the shark is still active the full spawn interval remains.
   assert.strictEqual(harness.scheduler.tick(16).spawned, null);
-  assert.strictEqual(harness.scheduler.cooldownMs, 6384);
+  assert.strictEqual(harness.scheduler.cooldownMs, 9984);
 
   solveAll(harness.engine);
   const shortPause = harness.scheduler.tick(16);
@@ -398,7 +400,7 @@ test('below-minimum board workload shortens the cooldown toward the target floor
     assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
     assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
     assert.strictEqual(harness.engine.getSnapshot().sharks.length, 2);
-    assert.strictEqual(harness.scheduler.cooldownMs, 6400);
+    assert.strictEqual(harness.scheduler.cooldownMs, 10000);
 
     // 2 one-solution sharks = 12 workload, below wave 1's 18-work floor.
     const shortened = harness.scheduler.tick(16);
@@ -406,7 +408,8 @@ test('below-minimum board workload shortens the cooldown toward the target floor
     assert.strictEqual(shortened.reason, 'cooldown');
     assert.strictEqual(harness.scheduler.cooldownMs,
                        harness.scheduler.config.lowWorkloadPauseMs);
-    assert.strictEqual(harness.scheduler.tick(999).spawned, null);
+    const pause = harness.scheduler.config.lowWorkloadPauseMs;
+    assert.strictEqual(harness.scheduler.tick(pause - 1).spawned, null);
     const third = harness.scheduler.tick(1);
     assert.strictEqual(third.spawned.ok, true);
     assert.strictEqual(harness.engine.getSnapshot().sharks.length, 3);
@@ -419,16 +422,16 @@ test('pause freezes the spawn cooldown and resumes without losing the wave', asy
   ], { config: { initialSpawnCount: 0 } });
   await harness.scheduler.beginNextWave();
   assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
-  assert.strictEqual(harness.scheduler.cooldownMs, 6400);
+  assert.strictEqual(harness.scheduler.cooldownMs, 10000);
 
   harness.engine.pause();
   const paused = harness.scheduler.tick(100000);
   assert.strictEqual(paused.spawned, null);
   assert.strictEqual(paused.reason, 'inactive');
-  assert.strictEqual(harness.scheduler.cooldownMs, 6400);
+  assert.strictEqual(harness.scheduler.cooldownMs, 10000);
 
   harness.engine.resume();
-  assert.strictEqual(harness.scheduler.tick(6399).spawned, null);
+  assert.strictEqual(harness.scheduler.tick(9999).spawned, null);
   assert.strictEqual(harness.scheduler.cooldownMs, 1);
   assert.strictEqual(harness.scheduler.tick(1).spawned.ok, true);
 });

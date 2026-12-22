@@ -264,6 +264,8 @@ test('starts a wave, spawns sharks, accepts solutions, and reaches quiz complete
       assert.strictEqual(w.document.getElementById('rightButton').textContent, 'New Game');
       assert.strictEqual(w.document.getElementById('leftButton').disabled, true);
       assert.strictEqual(w.document.getElementById('rightButton').disabled, false);
+      assert.strictEqual(w.document.querySelectorAll('#invSolvedDiv .invAlphaDiv').length, 2,
+                         'completed review stays visible after the game');
     } finally {
       game.destroy();
       w.close();
@@ -428,6 +430,8 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
       assert.strictEqual(game.getRenderSnapshot().status, 'game-over');
       assert.strictEqual(w.document.getElementById('rightButton').textContent, 'New Game');
       assert.strictEqual(w.document.getElementById('leftButton').disabled, true);
+      assert.strictEqual(w.document.querySelectorAll('#invMissedDiv .invAlphaDiv').length, 3,
+                         'missed review stays visible after game over');
     } finally {
       game.destroy();
       w.close();
