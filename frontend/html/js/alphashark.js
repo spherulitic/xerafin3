@@ -68,7 +68,6 @@ function Alphashark(quizinfo) {
   this._dyingElapsedMs = 0;
   this._biteElapsedMs = 0;
   this._gameOverAnimationMs = 950;
-  this._clearTabsOnNextActiveWave = false;
   this.lastError = null;
 }
 
@@ -296,18 +295,6 @@ Alphashark.prototype = {
     }
   },
 
-  _clearAnswerArea: function () {
-    this._stopAnswerAreaTimer();
-    var $cur = $('#invCurDiv');
-    var $solved = $('#invSolvedDiv');
-    var $missed = $('#invMissedDiv');
-    if ($cur && $cur.length) { $cur.empty(); }
-    if ($solved && $solved.length) { $solved.empty(); }
-    if ($missed && $missed.length) { $missed.empty(); }
-    if (this.answerArea) { this.answerArea.lastAnswered = {}; }
-    this._clearAnswerBoxFlash();
-  },
-
   _setInputEnabled: function (enabled, placeholder) {
     var box = document.getElementById('answerBox');
     if (!box) { return; }
@@ -371,8 +358,6 @@ Alphashark.prototype = {
     this.completionReason = null;
     this.lastError = null;
     this._pausedForSize = false;
-    this._clearTabsOnNextActiveWave = false;
-    this._clearAnswerArea();
     this._hideWaveBanner();
     this._setInputEnabled(true, 'Press Enter to begin');
     this._setButtons('Pause', 'End', false, false);
@@ -413,7 +398,6 @@ Alphashark.prototype = {
     this.completionReason = null;
     this.lastError = null;
     this._pausedForSize = false;
-    this._clearTabsOnNextActiveWave = true;
     this._hideWaveBanner();
     this._setInputEnabled(false, 'Loading...');
     this._setButtons('Pause', 'End', false, false);
@@ -488,10 +472,6 @@ Alphashark.prototype = {
 
   _beginActiveWave: function (waveNumber) {
     if (this.destroyed) { return; }
-    if (this._clearTabsOnNextActiveWave) {
-      this._clearAnswerArea();
-      this._clearTabsOnNextActiveWave = false;
-    }
     this.state = 'active';
     this._pausedForSize = false;
     this.lastError = null;

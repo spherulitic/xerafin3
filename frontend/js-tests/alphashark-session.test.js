@@ -324,7 +324,44 @@ test('pause freezes state, End releases the run, and New Game restarts cleanly',
       assert.strictEqual(w.document.getElementById('rightButton').textContent, 'End');
       assert.strictEqual(w.document.getElementById('invSolvedDiv').children.length, 0);
       assert.strictEqual(w.document.getElementById('invMissedDiv').children.length, 0);
-      assert.strictEqual(w.document.getElementById('invCurDiv').children.length, 0);
+      assert.strictEqual(w.document.getElementById('invCurDiv').children.length, 2,
+                         'previous entries stay until the panel is destroyed');
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
+test('review entries persist across New Game and append until the panel is destroyed',
+  async function () {
+    const harness = makeSessionWindow({ questions: makeOneSolutionQuestions(8) });
+    const w = harness.w;
+    const game = harness.game;
+    try {
+      await start(harness);
+      game.onFrame(0, 1000);
+      let snapshot = game.getRenderSnapshot();
+      submitWord(w, snapshot.sharks[0].answers[0]);
+      await drain();
+      assert.strictEqual(w.document.querySelectorAll('#invSolvedDiv .invAlphaDiv').length, 1);
+
+      game.endGame();
+      await drain();
+      assert.strictEqual(w.document.querySelectorAll('#invSolvedDiv .invAlphaDiv').length, 1);
+
+      await game.startGame();
+      await drain();
+      assert.strictEqual(game.state, 'active');
+      assert.strictEqual(w.document.querySelectorAll('#invSolvedDiv .invAlphaDiv').length, 1,
+                         'old review remains when the new game starts');
+
+      game.onFrame(0, 2000);
+      snapshot = game.getRenderSnapshot();
+      assert.ok(snapshot.sharks.length >= 1);
+      submitWord(w, snapshot.sharks[0].answers[0]);
+      await drain();
+      assert.strictEqual(w.document.querySelectorAll('#invSolvedDiv .invAlphaDiv').length, 2,
+                         'new answers append to the same AnswerArea');
     } finally {
       game.destroy();
       w.close();
