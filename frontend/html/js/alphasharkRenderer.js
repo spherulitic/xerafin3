@@ -764,7 +764,7 @@
         frameInTier = poseFrames[0] || 0;
       }
       else {
-        var phase = Math.floor((now / 220) + (Number(phaseSeed) || 0)) % poseFrames.length;
+        var phase = Math.floor((now / 440) + (Number(phaseSeed) || 0)) % poseFrames.length;
         frameInTier = poseFrames[phase] || 0;
       }
       this._drawSharkPose(ctx, placed.x, placed.y, frameInTier, tierColor, 1, 1);
