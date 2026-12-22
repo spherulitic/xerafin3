@@ -5,6 +5,113 @@ AnswerArea.prototype = {
    $('#rightButton').html(rightButton);
   },
 
+  _tabLinks: function() {
+    var list = document.getElementById('invTabs');
+    if (!list) { return []; }
+    return Array.prototype.slice.call(list.querySelectorAll('a[data-toggle="tab"]'));
+  },
+
+  _tabTargetId: function(link) {
+    var href = link && link.getAttribute ? link.getAttribute('href') : '';
+    return (href && href.charAt(0) === '#') ? href.slice(1) : '';
+  },
+
+  _initTabs: function() {
+    var list = document.getElementById('invTabs');
+    if (!list) { return; }
+    list.setAttribute('role', 'tablist');
+    list.setAttribute('aria-label', 'Answer review');
+    var self = this;
+    var links = this._tabLinks();
+    for (var i = 0; i < links.length; i++) {
+      (function(link) {
+        var target = self._tabTargetId(link);
+        if (!target) { return; }
+        if (!link.id) { link.id = target + 'TabLink'; }
+        link.setAttribute('role', 'tab');
+        link.setAttribute('aria-controls', target);
+        if (!link.hasAttribute('tabindex')) { link.setAttribute('tabindex', '-1'); }
+        link.addEventListener('keydown', function(event) {
+          self._onTabKeydown(event, link);
+        });
+        link.addEventListener('click', function() {
+          self.showTab(self._tabTargetId(link));
+        });
+        if (typeof $ === 'function') {
+          $(link).on('shown.bs.tab', function() {
+            self._syncTabs(self._tabTargetId(link));
+          });
+        }
+        var pane = document.getElementById(target);
+        if (pane) {
+          pane.setAttribute('role', 'tabpanel');
+          pane.setAttribute('aria-labelledby', link.id);
+          pane.setAttribute('tabindex', '0');
+        }
+      })(links[i]);
+    }
+    this._syncTabs();
+  },
+
+  _syncTabs: function(activeTarget) {
+    var links = this._tabLinks();
+    if (!links.length) { return; }
+    if (!activeTarget) {
+      for (var j = 0; j < links.length; j++) {
+        var li = links[j].parentNode;
+        if (li && li.classList && li.classList.contains('active')) {
+          activeTarget = this._tabTargetId(links[j]);
+          break;
+        }
+      }
+    }
+    if (!activeTarget) { activeTarget = this._tabTargetId(links[0]); }
+    for (var i = 0; i < links.length; i++) {
+      var link = links[i];
+      var target = this._tabTargetId(link);
+      var selected = target === activeTarget;
+      link.setAttribute('aria-selected', selected ? 'true' : 'false');
+      link.setAttribute('tabindex', selected ? '0' : '-1');
+      var pane = document.getElementById(target);
+      if (pane) { pane.setAttribute('aria-hidden', selected ? 'false' : 'true'); }
+    }
+  },
+
+  showTab: function(tabId) {
+    if (!tabId) { return; }
+    if (typeof $ === 'function') {
+      var link = document.querySelector('#invTabs a[href="#' + tabId + '"]');
+      if (link) { $(link).tab('show'); }
+      else { $('.nav-pills a[href="#' + tabId + '"]').tab('show'); }
+    }
+    this._syncTabs(tabId);
+  },
+
+  _onTabKeydown: function(event, link) {
+    if (!event) { return; }
+    var key = event.key;
+    var activate = key === 'Enter' || key === ' ' || key === 'Spacebar';
+    var navigate = key === 'ArrowRight' || key === 'ArrowDown' ||
+                   key === 'ArrowLeft' || key === 'ArrowUp' ||
+                   key === 'Home' || key === 'End';
+    if (!activate && !navigate) { return; }
+    var links = this._tabLinks();
+    var index = links.indexOf(link);
+    if (index === -1) { return; }
+    var next = link;
+    if (key === 'ArrowRight' || key === 'ArrowDown') {
+      next = links[(index + 1) % links.length];
+    }
+    else if (key === 'ArrowLeft' || key === 'ArrowUp') {
+      next = links[(index - 1 + links.length) % links.length];
+    }
+    else if (key === 'Home') { next = links[0]; }
+    else if (key === 'End') { next = links[links.length - 1]; }
+    event.preventDefault();
+    this.showTab(this._tabTargetId(next));
+    if (next && typeof next.focus === 'function') { next.focus(); }
+  },
+
   setupWord: function(question) {
 
   // Ids contain the alphagram, and a blank key's "?" is invalid in a CSS
@@ -56,7 +163,7 @@ AnswerArea.prototype = {
            $('#invCurDiv').prepend($(document.getElementById('invAlphaDiv'+alpha)));
         }
         var par = $(document.getElementById('invAlphaDiv'+alpha)).parent().attr("id");
-        $('.nav-pills a[href="#'+par+'"]').tab('show');
+        this.showTab(par);
         status = "wrong";
       break;
       case 1: // correct answer
@@ -78,6 +185,7 @@ AnswerArea.prototype = {
 
   displayWord: function(question, words, state) {
     var status;
+    var self = this;
     var data = new Array();
     var table = document.getElementById("invWords"+question.alpha);
     $(table).empty();
@@ -88,7 +196,7 @@ AnswerArea.prototype = {
         tabState = 'invCurDiv';
   data = question.answers.filter(function(w) {return question.unanswered.indexOf(w) == -1;}); // data is array of answered words only
   data = data.sort();
-  $('.nav-pills a[href="#invCurDiv"]').tab('show');
+  this.showTab('invCurDiv');
       status = "correct";
   break;
       case 'SOLVED':
@@ -97,13 +205,13 @@ AnswerArea.prototype = {
            // if updating cardbox in non-cardbox quiz (server-decided flag)
            $(document.getElementById("invWords"+question.alpha)).addClass('highlightRow'); }
          data = question.answers.sort();
-        $('.nav-pills a[href="#invSolvedDiv"]').tab('show');
+        this.showTab('invSolvedDiv');
         status = "solved";
   break;
       case 'WRONG':
         tabState = 'invMissedDiv';
   data = words.sort();
-  $('.nav-pills a[href="#invMissedDiv"]').tab('show');
+  this.showTab('invMissedDiv');
   status = "wrong";
   break;
      } // end switch
@@ -121,7 +229,7 @@ AnswerArea.prototype = {
        }
      } // end for x
      clearTimeout(this.clearAnswersTimer);
-     this.clearAnswersTimer = setTimeout(function() { $('.nav-pills a[href="#invCurDiv"]').tab('show');}, 3000);
+     this.clearAnswersTimer = setTimeout(function() { self.showTab('invCurDiv'); }, 3000);
    return status;
   }, // end displayWord
 
@@ -144,6 +252,7 @@ AnswerArea.prototype = {
       ['a4b','div','tab-pane fade','invSolvedDiv','a4',''],
       ['a4c','div','tab-pane fade','invMissedDiv','a4','']
    ]);
+   this._initTabs();
 
   } // end addDOM
 } // end AnswerArea prototype
