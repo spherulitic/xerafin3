@@ -450,7 +450,10 @@ test('accepted, solved, and missed events create effects that expire', function 
     return op.op === 'fillRect' && typeof op.style === 'string' &&
            op.style.indexOf('rgba(220, 20, 60') === 0;
   }));
+  ctx.ops.length = 0;
   renderer.render(1400);
+  assert.ok(fills(ctx).includes('#1a0a10'), 'open mouth interior is drawn');
+  assert.ok(fills(ctx).includes('#f4fbff'), 'teeth are drawn');
   renderer.render(1800);
 
   renderer.render(2000);

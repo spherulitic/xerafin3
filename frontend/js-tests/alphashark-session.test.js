@@ -390,10 +390,25 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
     const server = harness.server;
     try {
       await start(harness);
-      game.onFrame(0, 1000);
-      game.onFrame(16000, 2000);
-      game.onFrame(16000, 3000);
-      game.onFrame(16000, 4000);
+      let now = 1000;
+      game.onFrame(0, now);
+      now += 1000;
+      for (let life = 0; life < 3; life++) {
+        game.onFrame(16000, now);
+        now += 1000;
+        if (life < 2) {
+          assert.strictEqual(game.state, 'bite');
+          assert.strictEqual(game.engine.lives, 2 - life);
+          game.onFrame(1000, now);
+          now += 1000;
+          assert.strictEqual(game.state, 'bite-splash');
+          w.document.getElementById('alphasharkContinueButton').click();
+          assert.strictEqual(game.state, 'active');
+          game.onFrame(100000, now);
+          now += 1000;
+          assert.strictEqual(game.getRenderSnapshot().sharks.length, 1);
+        }
+      }
       await drain();
 
       assert.strictEqual(game.state, 'dying');
@@ -408,11 +423,67 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
       assert.strictEqual(w.document.getElementById('rightButton').disabled, true);
       assert.strictEqual(w.document.querySelectorAll('#invMissedDiv .invAlphaDiv').length, 3);
 
-      game.onFrame(1000, 5000);
+      game.onFrame(1000, now);
       assert.strictEqual(game.state, 'game-over');
       assert.strictEqual(game.getRenderSnapshot().status, 'game-over');
       assert.strictEqual(w.document.getElementById('rightButton').textContent, 'New Game');
       assert.strictEqual(w.document.getElementById('leftButton').disabled, true);
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
+test('a non-fatal miss pauses the board, shows a bite splash, and resumes in place',
+  async function () {
+    const harness = makeSessionWindow({
+      questions: [questionPayload('ABCDEF', 1), questionPayload('ABCDEG', 1)]
+    });
+    const w = harness.w;
+    const game = harness.game;
+    try {
+      await start(harness);
+      game.onFrame(0, 1000);
+      game.onFrame(6400, 2000); // second shark spawns while the first is active
+      assert.strictEqual(game.getRenderSnapshot().sharks.length, 2);
+
+      game.onFrame(9000, 3000); // first shark reaches the player; second is mid-lane
+      assert.strictEqual(game.state, 'bite');
+      assert.strictEqual(game.engine.status, 'running');
+      assert.strictEqual(game.engine.lives, 2);
+      const before = game.getRenderSnapshot().sharks[0].progress;
+      assert.strictEqual(w.document.getElementById('answerBox').disabled, true);
+
+      game.onFrame(500, 4000);
+      assert.strictEqual(game.state, 'bite');
+      assert.strictEqual(game.getRenderSnapshot().sharks[0].progress, before,
+                         'other sharks freeze during the swallow');
+
+      game.onFrame(500, 5000);
+      assert.strictEqual(game.state, 'bite-splash');
+      assert.strictEqual(w.document.getElementById('alphasharkStartOverlay').hidden, false);
+      assert.strictEqual(w.document.querySelector('.alphasharkBiteSplash h3').textContent,
+                         'Shark Bite!');
+      assert.ok(w.document.body.textContent.indexOf('Lives left: 2') !== -1);
+      assert.strictEqual(w.document.getElementById('alphasharkStartStatus').textContent,
+                         'Take a breath. Press Enter or click Continue to resume.');
+      assert.ok(w.document.getElementById('alphasharkContinueButton'));
+      assert.strictEqual(w.document.getElementById('rightButton').textContent, 'End');
+      assert.strictEqual(w.document.getElementById('rightButton').disabled, false);
+
+      game.onFrame(1000, 6000);
+      assert.strictEqual(game.state, 'bite-splash');
+      assert.strictEqual(game.getRenderSnapshot().sharks[0].progress, before);
+
+      w.document.getElementById('alphasharkContinueButton').click();
+      assert.strictEqual(game.state, 'active');
+      assert.strictEqual(w.document.getElementById('alphasharkStartOverlay').hidden, true);
+      assert.strictEqual(w.document.getElementById('answerBox').disabled, false);
+      assert.strictEqual(w.document.activeElement, w.document.getElementById('answerBox'));
+      const afterResume = game.getRenderSnapshot().sharks[0].progress;
+      assert.strictEqual(afterResume, before, 'resumes exactly where it left off');
+      game.onFrame(100, 7000);
+      assert.ok(game.getRenderSnapshot().sharks[0].progress > afterResume);
     } finally {
       game.destroy();
       w.close();

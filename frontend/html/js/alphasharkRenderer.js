@@ -698,7 +698,7 @@
       ctx.restore();
     },
 
-    _drawSharkBody: function (ctx, x, y, style, now, phaseSeed, scale) {
+    _drawSharkBody: function (ctx, x, y, style, now, phaseSeed, scale, mouthOpen) {
       var sway = Math.sin(now / 180 + (Number(phaseSeed) || 0)) * 5;
 
       ctx.save();
@@ -776,10 +776,53 @@
       ctx.moveTo(26, -8);
       ctx.quadraticCurveTo(21, 2, 26, 12);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(100, 3);
-      ctx.quadraticCurveTo(88, 12, 78, 8);
-      ctx.stroke();
+      var open = (typeof mouthOpen === 'number') ? clamp01(mouthOpen) : 0;
+      if (open > 0.02) {
+        // Open jaw with a dark interior and two rows of triangular teeth.
+        ctx.save();
+        ctx.fillStyle = '#1a0a10';
+        ctx.beginPath();
+        ctx.moveTo(104, 1);
+        ctx.quadraticCurveTo(86, -2 - 4 * open, 60, -6 - 12 * open);
+        ctx.quadraticCurveTo(56, 4, 62, 8 + 18 * open);
+        ctx.quadraticCurveTo(84, 8 + 6 * open, 104, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#061720';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f4fbff';
+        for (var t = 0; t < 4; t++) {
+          var ux = 96 - t * 10;
+          var uy = -1 - open * (3 + t * 2.5);
+          var tip = uy + 6 + open * 4;
+          ctx.beginPath();
+          ctx.moveTo(ux + 4, uy);
+          ctx.lineTo(ux, uy + 0.8);
+          ctx.lineTo(ux + 1.8, tip);
+          ctx.closePath();
+          ctx.fill();
+        }
+        for (var b = 0; b < 3; b++) {
+          var lx = 92 - b * 10;
+          var ly = 5 + open * (4 + b * 3);
+          var ltip = ly - 6 - open * 3;
+          ctx.beginPath();
+          ctx.moveTo(lx + 4, ly);
+          ctx.lineTo(lx, ly - 0.5);
+          ctx.lineTo(lx + 1.8, ltip);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      else {
+        ctx.beginPath();
+        ctx.moveTo(100, 3);
+        ctx.quadraticCurveTo(88, 12, 78, 8);
+        ctx.stroke();
+      }
 
       // Pectoral fin.
       ctx.beginPath();
@@ -899,7 +942,7 @@
         }
         else if (effect.type === 'swallow') {
           var sp = clamp01((now - effect.start) / effect.duration);
-          var sx, sy, scale, alpha;
+          var sx, sy, scale, alpha, mouth;
           if (sp < 0.38) {
             var lunge = easeOut(sp / 0.38);
             var glide = lunge * lunge * (3 - 2 * lunge);
@@ -907,6 +950,7 @@
             sy = effect.fromY + (effect.toY - effect.fromY) * glide;
             scale = 1 + 0.55 * lunge;
             alpha = 1;
+            mouth = lunge;
           }
           else if (sp < 0.78) {
             sx = effect.toX;
@@ -914,6 +958,7 @@
             var hold = (sp - 0.38) / 0.40;
             scale = 1.55 + Math.sin(hold * Math.PI) * 0.12;
             alpha = 1;
+            mouth = 0.9 + Math.sin(hold * Math.PI) * 0.1;
           }
           else {
             var leave = (sp - 0.78) / 0.22;
@@ -921,10 +966,11 @@
             sy = effect.toY - 12 * leave;
             scale = 1.67 - 0.9 * leave;
             alpha = 1 - leave;
+            mouth = Math.max(0, 1 - leave * 1.5);
           }
           ctx.save();
           ctx.globalAlpha = alpha;
-          this._drawSharkBody(ctx, sx, sy, effect.style, now, effect.seed, scale);
+          this._drawSharkBody(ctx, sx, sy, effect.style, now, effect.seed, scale, mouth);
           ctx.restore();
         }
         else if (effect.type === 'miss') {

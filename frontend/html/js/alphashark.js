@@ -29,7 +29,8 @@ function normalizeAlphasharkQuizInfo(quizinfo) {
 function alphasharkStateInProgress(state) {
   return state === 'loading' || state === 'active' ||
          state === 'paused' || state === 'loading-wave' ||
-         state === 'wave-splash' || state === 'dying';
+         state === 'wave-splash' || state === 'dying' ||
+         state === 'bite' || state === 'bite-splash';
 }
 
 function alphasharkStateTerminal(state) {
@@ -65,6 +66,7 @@ function Alphashark(quizinfo) {
   this._sounds = null;
   this._laserToggle = 0;
   this._dyingElapsedMs = 0;
+  this._biteElapsedMs = 0;
   this._gameOverAnimationMs = 950;
   this.lastError = null;
 }
@@ -621,17 +623,37 @@ Alphashark.prototype = {
       }
       return;
     }
+    if (this.state === 'bite') {
+      var biteDt = Number(dt);
+      if (!isFinite(biteDt) || biteDt < 0) { biteDt = 0; }
+      this._biteElapsedMs += biteDt;
+      if (this._biteElapsedMs >= this._gameOverAnimationMs) {
+        this._showBiteSplash();
+      }
+      return;
+    }
     if (this.state !== 'active' ||
         !this.engine || !this.adapter || !this.scheduler) { return; }
     var events = [];
     var ticked = this.adapter.tick(dt);
     if (Array.isArray(ticked)) { events = events.concat(ticked); }
-    var sched = null;
-    if (this.engine.status === 'running') {
-      sched = this.scheduler.tick(dt);
-      if (sched && Array.isArray(sched.events) && sched.events.length) {
-        events = events.concat(sched.events);
-      }
+    var missed = false;
+    for (var e = 0; e < events.length; e++) {
+      if (events[e] && events[e].type === 'shark-missed') { missed = true; }
+    }
+    if (this.engine.status === 'game-over') {
+      this._emitEvents(events, now);
+      this._beginGameOverSequence();
+      return;
+    }
+    if (missed) {
+      this._emitEvents(events, now);
+      this._beginBiteSequence();
+      return;
+    }
+    var sched = this.scheduler.tick(dt);
+    if (sched && Array.isArray(sched.events) && sched.events.length) {
+      events = events.concat(sched.events);
     }
     this._emitEvents(events, now);
     if (this.engine.status === 'game-over') {
@@ -728,6 +750,10 @@ Alphashark.prototype = {
       e.preventDefault();
       this.continueToNextWave();
     }
+    else if (this.state === 'bite-splash') {
+      e.preventDefault();
+      this.resumeAfterBite();
+    }
     else if (this.state === 'active') {
       this._focusAnswerBox();
     }
@@ -739,7 +765,7 @@ Alphashark.prototype = {
 
   onEndButton: function () {
     if (this.state === 'active' || this.state === 'paused' ||
-        this.state === 'wave-splash') {
+        this.state === 'wave-splash' || this.state === 'bite-splash') {
       this.endGame();
     }
     else if (this.state === 'game-over' || this.state === 'ended' ||
@@ -796,12 +822,100 @@ Alphashark.prototype = {
 
   endGame: function () {
     if (this.state !== 'active' && this.state !== 'paused' &&
-        this.state !== 'wave-splash') { return; }
+        this.state !== 'wave-splash' && this.state !== 'bite-splash') { return; }
     if (this.engine && (this.engine.status === 'running' ||
                         this.engine.status === 'paused')) {
       this.engine.end();
     }
     this._finishTerminal('ended', null);
+  },
+
+  _beginBiteSequence: function () {
+    if (this.destroyed) { return; }
+    this.state = 'bite';
+    this._biteElapsedMs = 0;
+    this._pausedForSize = false;
+    this._stopAnswerAreaTimer();
+    this._hideWaveBanner();
+    this._clearAnswerBoxFlash();
+    if (this.startOverlay) { this.startOverlay.hidden = true; }
+    this._setInputEnabled(false, 'Shark bite!');
+    this._setButtons('Pause', 'End', false, false);
+  },
+
+  _renderBiteSplash: function (livesLeft) {
+    var host = this.startOverlay || this.stage;
+    if (!host) { return; }
+    var self = this;
+    host.innerHTML = '';
+
+    var card = document.createElement('div');
+    card.className = 'alphasharkStart alphasharkBiteSplash';
+
+    var title = document.createElement('h3');
+    title.textContent = 'Shark Bite!';
+    card.appendChild(title);
+
+    var livesRow = document.createElement('p');
+    livesRow.className = 'alphasharkQuizName';
+    livesRow.textContent = 'Lives left: ' + livesLeft;
+    card.appendChild(livesRow);
+
+    var score = (this.engine && this.engine.score) ? this.engine.score : 0;
+    var scoreRow = document.createElement('p');
+    scoreRow.className = 'alphasharkStatus';
+    scoreRow.textContent = 'Score: ' + score;
+    card.appendChild(scoreRow);
+
+    var status = document.createElement('p');
+    status.className = 'alphasharkStatus';
+    status.id = 'alphasharkStartStatus';
+    status.textContent = 'Take a breath. Press Enter or click Continue to resume.';
+    card.appendChild(status);
+
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'alphasharkContinueButton';
+    button.className = 'btn btn-default alphasharkStartButton';
+    button.textContent = 'Continue';
+    button.onclick = function (e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      self.resumeAfterBite();
+    };
+    card.appendChild(button);
+
+    host.appendChild(card);
+  },
+
+  _showBiteSplash: function () {
+    if (this.destroyed) { return; }
+    this.state = 'bite-splash';
+    this._pausedForSize = false;
+    this._hideWaveBanner();
+    this._clearAnswerBoxFlash();
+    var livesLeft = this.engine ? this.engine.lives : 0;
+    this._renderBiteSplash(livesLeft);
+    if (this.startOverlay) { this.startOverlay.hidden = false; }
+    this._setInputEnabled(false, 'Shark bite!');
+    this._setButtons('Pause', 'End', false, true);
+    var button = document.getElementById('alphasharkContinueButton');
+    if (button) { try { button.focus(); } catch (e) {} }
+  },
+
+  resumeAfterBite: function () {
+    if (this.destroyed || this.state !== 'bite-splash') { return; }
+    this.state = 'active';
+    this._pausedForSize = false;
+    this._biteElapsedMs = 0;
+    this._clearAnswerBoxFlash();
+    if (this.startOverlay) { this.startOverlay.hidden = true; }
+    this._setInputEnabled(true, 'Type a solution');
+    this._setButtons('Pause', 'End', true, true);
+    if (this.tooSmall) {
+      this._pauseForSize();
+      return;
+    }
+    this._focusAnswerBox();
   },
 
   _beginGameOverSequence: function () {
