@@ -257,6 +257,22 @@ test('the 1_h variant replaces another game panel and runs its cleanup', functio
   } finally { w.close(); }
 });
 
+test('restoring a saved 1_h panel initializes Alphashark, with Basic Quiz fallback', function () {
+  const { w } = createPanelsWindow();
+  try {
+    const calls = [];
+    w.initAlphashark = function () { calls.push('alphashark'); };
+    w.initBQ = function () { calls.push('basic-quiz'); };
+
+    w.panelFunctionLookup('1_h');
+    assert.deepStrictEqual(calls, ['alphashark']);
+
+    delete w.initAlphashark;
+    w.panelFunctionLookup('1_h');
+    assert.deepStrictEqual(calls, ['alphashark', 'basic-quiz']);
+  } finally { w.close(); }
+});
+
 test('clearPanel runs a registered cleanup callback', function () {
   const w = makeShellWindow();
   try {
