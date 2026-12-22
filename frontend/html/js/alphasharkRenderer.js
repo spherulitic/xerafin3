@@ -146,6 +146,7 @@
     this.assetState = {};
     this.effects = [];
     this._sharkPositions = {};
+    this._sharkHits = {};
     this._currentTime = null;
     this.previewSnapshot = null;
     this.layout = Layout.computeLayout({ width: 0, height: 0, dpr: 1 });
@@ -245,12 +246,16 @@
       }
     },
 
-    _styleForEvent: function (event) {
+    _tierForEvent: function (event) {
       var total = Number(event && event.totalSolutions);
       if (!isFinite(total) || total < 1) {
         total = (event && Array.isArray(event.answers)) ? event.answers.length : 1;
       }
-      var tier = Layout.solutionTier(total);
+      return Layout.solutionTier(total);
+    },
+
+    _styleForEvent: function (event) {
+      var tier = this._tierForEvent(event);
       return TIER_STYLES[tier.color] || TIER_STYLES.palegreen;
     },
 
@@ -266,7 +271,8 @@
           var placed = Layout.sharkLayout(this.layout, sharks[i], 120);
           var style = this._styleForEvent(event);
           return { x: placed.x, y: placed.y, lane: placed.lane,
-                   color: style.fill, light: style.light };
+                   color: style.fill, light: style.light,
+                   tierColor: this._tierForEvent(event).color };
         }
       }
       var lane = Layout.laneGeometry(this.layout,
@@ -277,13 +283,17 @@
         y: lane.centerY,
         lane: lane.index,
         color: fallbackStyle.fill,
-        light: fallbackStyle.light
+        light: fallbackStyle.light,
+        tierColor: this._tierForEvent(event).color
       };
     },
 
     _addProjectileEffect: function (event, now) {
       var pos = this._positionForEvent(event);
       var style = this._styleForEvent(event);
+      if (event && event.sharkId !== null && typeof event.sharkId !== 'undefined') {
+        this._sharkHits[event.sharkId] = now;
+      }
       this.effects.push({
         type: 'projectile', start: now, duration: 220,
         fromX: Layout.LOGICAL_WIDTH - 82, fromY: Layout.LOGICAL_HEIGHT / 2,
@@ -299,6 +309,11 @@
     _addSolveEffect: function (event, now) {
       var pos = this._positionForEvent(event);
       var style = this._styleForEvent(event);
+      this.effects.push({
+        type: 'shark-defeat', start: now, duration: 480,
+        x: pos.x, y: pos.y, seed: Number(event.sharkId) || 1,
+        tierColor: pos.tierColor || this._tierForEvent(event).color
+      });
       this.effects.push({
         type: 'burst', start: now, duration: 480,
         x: pos.x, y: pos.y, color: style.fill, light: style.light,
@@ -323,6 +338,7 @@
         toX: Layout.LOGICAL_WIDTH - 200,
         toY: Layout.LOGICAL_HEIGHT / 2,
         style: style,
+        tierColor: pos.tierColor || this._tierForEvent(event).color,
         seed: Number(event.sharkId) || 1
       });
       this.effects.push({
@@ -426,6 +442,7 @@
       this._lastSnapshot = null;
       this.effects = [];
       this._sharkPositions = {};
+      this._sharkHits = {};
       this.images = {};
       this._currentTime = null;
     },
@@ -567,14 +584,9 @@
 
       if (this.images.vessel && this.assetManifest && this.assetManifest.vessel) {
         var entry = this.assetManifest.vessel;
-        var frames = entry.frames || { width: 160, height: 120 };
         var anchor = entry.anchor || { x: x, y: centerY };
-        ctx.save();
-        ctx.translate(anchor.x, anchor.y + bob);
-        ctx.drawImage(this.images.vessel, 0, 0, frames.width, frames.height,
-                      -frames.width / 2, -frames.height / 2,
-                      frames.width, frames.height);
-        ctx.restore();
+        this._drawSpriteFrame(ctx, this.images.vessel, entry, 0,
+                              anchor.x, anchor.y + bob);
         return;
       }
 
@@ -636,6 +648,56 @@
       ctx.restore();
     },
 
+    _drawSpriteFrame: function (ctx, image, entry, frameIndex, x, y, scale, alpha) {
+      if (!ctx || !image || !entry || !ctx.drawImage) { return false; }
+      var frames = entry.frames || {};
+      var width = Number(frames.width);
+      var height = Number(frames.height);
+      if (!isFinite(width) || width <= 0 || !isFinite(height) || height <= 0) {
+        return false;
+      }
+      var cols = Math.max(1, Number(frames.cols) || 1);
+      var frame = Math.max(0, Math.floor(Number(frameIndex) || 0));
+      var sx = (frame % cols) * width;
+      var sy = Math.floor(frame / cols) * height;
+      var pivot = entry.pivot || { x: 0.5, y: 0.5 };
+      var px = isFinite(Number(pivot.x)) ? Number(pivot.x) : 0.5;
+      var py = isFinite(Number(pivot.y)) ? Number(pivot.y) : 0.5;
+      var s = (isFinite(Number(scale)) && Number(scale) > 0) ? Number(scale) : 1;
+      var a = isFinite(Number(alpha)) ? clamp01(Number(alpha)) : 1;
+      ctx.save();
+      if (a !== 1) { ctx.globalAlpha = ctx.globalAlpha * a; }
+      ctx.translate(x, y);
+      if (s !== 1) { ctx.scale(s, s); }
+      ctx.drawImage(image, sx, sy, width, height,
+                    -width * px, -height * py, width, height);
+      ctx.restore();
+      return true;
+    },
+
+    _sharkFrameForTier: function (frames, frameInTier, tierColor) {
+      var tierOrder = (frames && Array.isArray(frames.tierOrder))
+        ? frames.tierOrder : null;
+      if (!tierOrder || !tierOrder.length) { return frameInTier; }
+      var tierIndex = tierOrder.indexOf(tierColor);
+      if (tierIndex < 0) { tierIndex = 0; }
+      var cols = Math.max(1, Number(frames.cols) || 1);
+      var tierRows = Number(frames.tierRows);
+      if (!isFinite(tierRows) || tierRows < 1) {
+        tierRows = Math.max(1, Math.floor((Number(frames.rows) || 1) / tierOrder.length));
+      }
+      return tierIndex * tierRows * cols + frameInTier;
+    },
+
+    _drawSharkPose: function (ctx, x, y, frameInTier, tierColor, scale, alpha) {
+      var entry = this.assetManifest && this.assetManifest.shark;
+      if (!entry || !this.images.shark) { return false; }
+      var frames = entry.frames || { cols: 1, rows: 1, width: 240, height: 120 };
+      var frame = this._sharkFrameForTier(frames, frameInTier, tierColor);
+      return this._drawSpriteFrame(ctx, this.images.shark, entry, frame,
+                                   x, y, scale, alpha);
+    },
+
     _drawSharks: function (ctx, snapshot, now, layout) {
       var sharks = (snapshot && Array.isArray(snapshot.sharks)) ? snapshot.sharks : [];
       for (var i = 0; i < sharks.length; i++) {
@@ -667,11 +729,18 @@
         var placed = Layout.sharkLayout(layout, shark, labelWidth);
         this._sharkPositions[shark.id] = {
           x: placed.x, y: placed.y, lane: placed.lane,
-          color: style.fill, light: style.light
+          color: style.fill, light: style.light, tierColor: tier.color
         };
 
+        var hitAt = this._sharkHits[shark.id];
+        var hitPose = null;
+        if (isFiniteNumber(hitAt)) {
+          if (now >= hitAt && now - hitAt <= 140) { hitPose = 'hit'; }
+          if (now - hitAt > 200) { delete this._sharkHits[shark.id]; }
+        }
+
         if (this.images.shark && this.assetManifest && this.assetManifest.shark) {
-          this._drawSharkSprite(ctx, placed, now, shark.id || i);
+          this._drawSharkSprite(ctx, placed, now, shark.id || i, tier.color, hitPose);
         }
         else {
           this._drawSharkBody(ctx, placed.x, placed.y, style, now, shark.id || i);
@@ -683,21 +752,22 @@
       }
     },
 
-    _drawSharkSprite: function (ctx, placed, now, phaseSeed) {
-      var entry = this.assetManifest.shark;
+    _drawSharkSprite: function (ctx, placed, now, phaseSeed, tierColor, pose) {
+      var entry = this.assetManifest && this.assetManifest.shark;
+      if (!entry || !this.images.shark) { return; }
       var frames = entry.frames || { cols: 1, rows: 1, width: 240, height: 120, swim: [0] };
-      var swim = (frames.swim && frames.swim.length) ? frames.swim : [0];
-      var phase = Math.floor((now / 220) + (Number(phaseSeed) || 0)) % swim.length;
-      var frame = swim[phase] || 0;
-      var cols = frames.cols || 1;
-      var sx = (frame % cols) * frames.width;
-      var sy = Math.floor(frame / cols) * frames.height;
-      ctx.save();
-      ctx.translate(placed.x, placed.y);
-      ctx.drawImage(this.images.shark, sx, sy, frames.width, frames.height,
-                    -frames.width / 2, -frames.height / 2,
-                    frames.width, frames.height);
-      ctx.restore();
+      var poseKey = pose || 'swim';
+      var poseFrames = (frames[poseKey] && frames[poseKey].length)
+        ? frames[poseKey] : ((frames.swim && frames.swim.length) ? frames.swim : [0]);
+      var frameInTier;
+      if (pose) {
+        frameInTier = poseFrames[0] || 0;
+      }
+      else {
+        var phase = Math.floor((now / 220) + (Number(phaseSeed) || 0)) % poseFrames.length;
+        frameInTier = poseFrames[phase] || 0;
+      }
+      this._drawSharkPose(ctx, placed.x, placed.y, frameInTier, tierColor, 1, 1);
     },
 
     _drawSharkBody: function (ctx, x, y, style, now, phaseSeed, scale, mouthOpen) {
@@ -942,6 +1012,30 @@
           }
           ctx.restore();
         }
+        else if (effect.type === 'shark-defeat') {
+          var dp = clamp01((now - effect.start) / effect.duration);
+          var defeatFrames = (this.assetManifest && this.assetManifest.shark &&
+                              this.assetManifest.shark.frames) ||
+                             { hit: [3], defeat: [4, 5] };
+          var defeatFrame;
+          if (dp < 0.25) {
+            defeatFrame = (defeatFrames.hit && defeatFrames.hit.length)
+              ? defeatFrames.hit[0] : 0;
+          }
+          else if (dp < 0.62) {
+            defeatFrame = (defeatFrames.defeat && defeatFrames.defeat.length)
+              ? defeatFrames.defeat[0] : 0;
+          }
+          else {
+            defeatFrame = (defeatFrames.defeat && defeatFrames.defeat.length > 1)
+              ? defeatFrames.defeat[defeatFrames.defeat.length - 1]
+              : ((defeatFrames.defeat && defeatFrames.defeat[0]) || 0);
+          }
+          var dAlpha = dp > 0.62 ? 1 - ((dp - 0.62) / 0.38) : 1;
+          var dScale = 1 + 0.08 * easeOut(Math.min(1, dp / 0.3));
+          this._drawSharkPose(ctx, effect.x, effect.y, defeatFrame,
+                              effect.tierColor, dScale, dAlpha);
+        }
         else if (effect.type === 'swallow') {
           var sp = clamp01((now - effect.start) / effect.duration);
           var sx, sy, scale, alpha, mouth;
@@ -970,10 +1064,18 @@
             alpha = 1 - leave;
             mouth = Math.max(0, 1 - leave * 1.5);
           }
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          this._drawSharkBody(ctx, sx, sy, effect.style, now, effect.seed, scale, mouth);
-          ctx.restore();
+          var swallowFrames = (this.assetManifest && this.assetManifest.shark &&
+                               this.assetManifest.shark.frames) || {};
+          var swallowFrame = (swallowFrames.swallow && swallowFrames.swallow.length)
+            ? swallowFrames.swallow[0]
+            : ((swallowFrames.hit && swallowFrames.hit.length) ? swallowFrames.hit[0] : 0);
+          if (!this._drawSharkPose(ctx, sx, sy, swallowFrame,
+                                   effect.tierColor, scale, alpha)) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            this._drawSharkBody(ctx, sx, sy, effect.style, now, effect.seed, scale, mouth);
+            ctx.restore();
+          }
         }
         else if (effect.type === 'miss') {
           var alpha = 1 - p;
@@ -1075,7 +1177,21 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#f4fbff';
       var y = hudHeight / 2 + 1;
-      ctx.fillText('LIVES ' + lives, 18, y);
+      var drewLives = false;
+      var lifeEntry = this.assetManifest && this.assetManifest.life;
+      var lifeFrames = lifeEntry && lifeEntry.frames;
+      if (this.images.life && lifeEntry && lifeFrames &&
+          lives >= 0 && lives <= 4 && Math.floor(lives) === lives) {
+        var iconWidth = Number(lifeFrames.width) || 48;
+        var iconGap = 4;
+        for (var li = 0; li < lives; li++) {
+          this._drawSpriteFrame(ctx, this.images.life, lifeEntry, 0,
+                                18 + iconWidth / 2 + li * (iconWidth + iconGap),
+                                hudHeight / 2);
+        }
+        drewLives = true;
+      }
+      if (!drewLives) { ctx.fillText('LIVES ' + lives, 18, y); }
       ctx.fillText('SCORE ' + score, 240, y);
       ctx.fillText('STREAK ' + streak, 520, y);
       ctx.restore();

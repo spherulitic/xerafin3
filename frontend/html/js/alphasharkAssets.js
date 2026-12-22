@@ -1,13 +1,11 @@
-// Alphashark optional art manifest (#940).
+// Alphashark optional art manifest (#940, #944).
 //
-// Final assets land in #944. Entries are disabled by default so the renderer
-// uses its procedural placeholders without issuing requests for files that do
-// not exist yet. #944 can provide the files and flip `enabled` on; the loader
-// falls back to procedural drawing on any missing/failed optional image.
+// Final visual assets are enabled by default. The loader still falls back to
+// procedural drawing if any optional image fails to load.
 var ALPHASHARK_ASSET_MANIFEST = {
   background: {
     src: 'images/alphashark/background.jpg',
-    enabled: false,
+    enabled: true,
     optional: true,
     frames: { cols: 1, rows: 1, width: 1200, height: 675 },
     pivot: { x: 0, y: 0 },
@@ -15,7 +13,7 @@ var ALPHASHARK_ASSET_MANIFEST = {
   },
   vessel: {
     src: 'images/alphashark/vessel.png',
-    enabled: false,
+    enabled: true,
     optional: true,
     frames: { cols: 1, rows: 1, width: 160, height: 120 },
     pivot: { x: 0.5, y: 0.5 },
@@ -24,7 +22,7 @@ var ALPHASHARK_ASSET_MANIFEST = {
   },
   life: {
     src: 'images/alphashark/life.png',
-    enabled: false,
+    enabled: true,
     optional: true,
     frames: { cols: 1, rows: 1, width: 48, height: 36 },
     pivot: { x: 0.5, y: 0.5 },
@@ -32,13 +30,15 @@ var ALPHASHARK_ASSET_MANIFEST = {
   },
   shark: {
     src: 'images/alphashark/shark.png',
-    enabled: false,
+    enabled: true,
     optional: true,
     frames: {
       cols: 2,
-      rows: 3,
+      rows: 15,
       width: 240,
       height: 120,
+      tierRows: 3,
+      tierOrder: ['palegreen', 'khaki', 'salmon', 'plum', 'crimson'],
       swim: [0, 1],
       swallow: [2],
       hit: [3],

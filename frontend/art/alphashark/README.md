@@ -21,7 +21,8 @@ served by nginx. No PopCap names, art, audio, or trade dress are used.
 
 ### `frontend/html/images/alphashark/shark.png`
 
-Derived from `sharks-source.jpeg`:
+Derived from `sharks-source.jpeg` via the intermediate neutral sheet kept at
+`shark-base.png`:
 
 1. Crop the source `2x3` grid into `432x384` cells.
 2. Flood-fill the white JPEG background to transparency from the top-left corner
@@ -29,8 +30,12 @@ Derived from `sharks-source.jpeg`:
 3. Trim each pose, resize to 60% with Lanczos, and center it on a transparent
    `240x120` frame.
 4. Stack the six frames in row-major order into a `480x360` (`2x3`) sheet.
+5. Tint the neutral sheet for each tier (`palegreen`, `khaki`, `salmon`, `plum`,
+   `crimson`) with a 55% colorize, stack the five tier sheets vertically, and
+   palette-compress to 256 colors. The final sheet is `480x1800` (`2 columns x
+   15 rows`), with 3 rows / 6 frames per tier.
 
-Frame map:
+Frame map within each tier block:
 
 | Frame | Pose |
 | --- | --- |
@@ -59,5 +64,5 @@ with Lanczos to fit `48x36`, centered on a transparent `48x36` frame, stripped,
 and PNG-compressed.
 
 The manifest in `frontend/html/js/alphasharkAssets.js` carries paths and
-frame/pivot metadata for all four assets. Entries stay disabled until the #944
-renderer animation, tier presentation, and HUD/life-icon pass enables them.
+frame/pivot metadata for all four assets and enables them by default. Missing or
+failed images still fall back to the renderer's procedural drawing.
