@@ -74,6 +74,30 @@
   display: none;
 }
 
+.alphasharkMuteButton {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  padding: 4px 10px;
+  border: 1px solid rgba(190, 244, 255, 0.5);
+  border-radius: 999px;
+  background: rgba(3, 18, 27, 0.86);
+  color: #f4fbff;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.78em;
+  font-weight: bold;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.alphasharkMuteButton:hover,
+.alphasharkMuteButton:focus-visible {
+  border-color: #ffd166;
+  outline: 2px solid #ffd166;
+  outline-offset: 2px;
+}
+
 .alphasharkSizePrompt {
   position: absolute;
   inset: 0;

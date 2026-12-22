@@ -52,6 +52,7 @@ function Alphashark(quizinfo) {
   this.startOverlay = null;
   this.sizePrompt = null;
   this.waveBanner = null;
+  this.muteButton = null;
   this.tooSmall = false;
   this.renderer = null;
   this.engine = null;
@@ -119,11 +120,19 @@ Alphashark.prototype = {
     waveBanner.hidden = true;
     stage.appendChild(waveBanner);
 
+    var muteButton = document.createElement('button');
+    muteButton.type = 'button';
+    muteButton.id = 'alphasharkMuteButton';
+    muteButton.className = 'alphasharkMuteButton';
+    stage.appendChild(muteButton);
+
     this.wrapper = wrapper;
     this.stage = stage;
     this.startOverlay = startOverlay;
     this.sizePrompt = sizePrompt;
     this.waveBanner = waveBanner;
+    this.muteButton = muteButton;
+    this._refreshMuteButton();
 
     if (typeof AlphasharkRenderer === 'function') {
       this.renderer = new AlphasharkRenderer(canvas, {
@@ -157,6 +166,10 @@ Alphashark.prototype = {
     });
     $('#answerBox').off('keydown.alphashark').on('keydown.alphashark', function (e) {
       self.onAnswerKeydown(e);
+    });
+    $('#alphasharkMuteButton').off('click.alphashark').on('click.alphashark', function (e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      self.toggleSound();
     });
     if (this.stage) {
       this.stage.addEventListener('click', function () { self._handleStageClick(); });
@@ -324,6 +337,7 @@ Alphashark.prototype = {
 
   focus: function () {
     if (this.destroyed) { return; }
+    this._refreshMuteButton();
     this._focusAnswerBox();
   },
 
@@ -399,6 +413,7 @@ Alphashark.prototype = {
     this.completionReason = null;
     this.lastError = null;
     this._pausedForSize = false;
+    this._refreshMuteButton();
     this._hideWaveBanner();
     this._setInputEnabled(false, 'Loading...');
     this._setButtons('Pause', 'End', false, false);
@@ -1016,6 +1031,45 @@ Alphashark.prototype = {
     return this._sounds[name];
   },
 
+  _soundEnabled: function () {
+    if (typeof localStorage === 'undefined') { return true; }
+    if (typeof localStorage.soundEnabled === 'undefined' ||
+        localStorage.soundEnabled === '') {
+      localStorage.soundEnabled = 'true';
+    }
+    return localStorage.soundEnabled == 'true';
+  },
+
+  _refreshMuteButton: function () {
+    if (!this.muteButton) { return; }
+    var enabled = this._soundEnabled();
+    this.muteButton.textContent = enabled ? '\uD83D\uDD0A Sound' : '\uD83D\uDD07 Muted';
+    this.muteButton.title = enabled ? 'Mute sound' : 'Unmute sound';
+    this.muteButton.setAttribute('aria-label', 'Mute sound');
+    this.muteButton.setAttribute('aria-pressed', enabled ? 'false' : 'true');
+  },
+
+  _stopAllSounds: function () {
+    if (!this._sounds) { return; }
+    var sounds = this._sounds;
+    Object.keys(sounds).forEach(function (key) {
+      var audio = sounds[key];
+      if (audio && typeof audio.pause === 'function') {
+        try { audio.pause(); } catch (e) {}
+      }
+    });
+  },
+
+  toggleSound: function () {
+    var enabled = !this._soundEnabled();
+    if (typeof localStorage !== 'undefined') {
+      localStorage.soundEnabled = enabled ? 'true' : 'false';
+    }
+    if (!enabled) { this._stopAllSounds(); }
+    this._refreshMuteButton();
+    this._focusAnswerBox();
+  },
+
   _playSound: function (name) {
     if (typeof localStorage === 'undefined' || localStorage.soundEnabled != 'true') {
       return;
@@ -1069,7 +1123,7 @@ Alphashark.prototype = {
       this._boundDocumentKeydown = null;
     }
     this._stopAnswerAreaTimer();
-    $('#leftButton, #rightButton, #answerBox').off('.alphashark');
+    $('#leftButton, #rightButton, #answerBox, #alphasharkMuteButton').off('.alphashark');
     var oldAdapter = this.adapter;
     this.adapter = null;
     if (oldAdapter) {

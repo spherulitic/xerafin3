@@ -101,7 +101,7 @@ function makeSessionWindow(options) {
   load(w, 'alphashark.js');
 
   w.localStorage.clear();
-  w.localStorage.soundEnabled = 'false';
+  w.localStorage.soundEnabled = options.soundEnabled === true ? 'true' : 'false';
   w.localStorage.cardboxCurrent = '0';
   w.localStorage.qQCounter = 0;
   w.localStorage.qQCorrect = 0;
@@ -331,6 +331,55 @@ test('pause freezes state, End releases the run, and New Game restarts cleanly',
       assert.strictEqual(w.document.getElementById('invMissedDiv').children.length, 0);
       assert.strictEqual(w.document.getElementById('invCurDiv').children.length, 2,
                          'previous entries stay until the panel is destroyed');
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
+test('mute button toggles soundEnabled, pauses active sounds, and blocks new playback',
+  async function () {
+    const harness = makeSessionWindow({
+      questions: makeOneSolutionQuestions(4),
+      soundEnabled: true
+    });
+    const w = harness.w;
+    const game = harness.game;
+    const played = [];
+    const paused = [];
+    w.Audio = function (src) {
+      this.src = src;
+      this.currentTime = 0;
+      this.pause = function () { paused.push(src); };
+      this.play = function () { played.push(src); return Promise.resolve(); };
+    };
+    try {
+      await start(harness);
+      const button = w.document.getElementById('alphasharkMuteButton');
+      assert.strictEqual(button.getAttribute('aria-pressed'), 'false');
+      assert.ok(button.textContent.indexOf('Sound') !== -1);
+      assert.strictEqual(button.title, 'Mute sound');
+
+      game._playSound('laser');
+      assert.deepStrictEqual(played, ['audio/laserShot.mp3']);
+      const pausesBefore = paused.length;
+
+      button.click();
+      assert.strictEqual(w.localStorage.soundEnabled, 'false');
+      assert.strictEqual(button.getAttribute('aria-pressed'), 'true');
+      assert.ok(button.textContent.indexOf('Muted') !== -1);
+      assert.strictEqual(button.title, 'Unmute sound');
+      assert.ok(paused.length > pausesBefore, 'muting pauses active sounds');
+      const countWhileMuted = played.length;
+      game._playSound('laser');
+      assert.strictEqual(played.length, countWhileMuted, 'muted sounds do not play');
+
+      button.click();
+      assert.strictEqual(w.localStorage.soundEnabled, 'true');
+      assert.strictEqual(button.getAttribute('aria-pressed'), 'false');
+      assert.strictEqual(button.title, 'Mute sound');
+      game._playSound('chomp');
+      assert.strictEqual(played[played.length - 1], 'audio/chomp.mp3');
     } finally {
       game.destroy();
       w.close();
