@@ -1,10 +1,9 @@
 // Alphashark pure layout and scale helpers (#940).
 //
 // No DOM or Canvas access here: the renderer uses these calculations so pixel
-// mapping, letterboxing, lanes, labels, and the readable-size threshold can be
-// tested in Node. The logical playfield is always 1200 x 675 (16:9); the
-// renderer maps it into the largest 16:9 rectangle that fits the available
-// stage.
+// mapping, letterboxing, lanes, and labels can be tested in Node. The logical
+// playfield is always 1200 x 675 (16:9); the renderer maps it into the largest
+// 16:9 rectangle that fits the available stage.
 var AlphasharkLayout = (function () {
   var LOGICAL_WIDTH = 1200;
   var LOGICAL_HEIGHT = 675;
@@ -23,12 +22,6 @@ var AlphasharkLayout = (function () {
   var LABEL_GAP_LOGICAL = 6;
   var LABEL_MIN_WIDTH_LOGICAL = 56;
   var MAX_DPR = 3;
-
-  // Derived: the arena width at which the natural label font first reaches the
-  // readable minimum. Below this, the renderer shows the expand-panel prompt.
-  var MIN_PLAYABLE_WIDTH = Math.ceil(
-    LOGICAL_WIDTH * LABEL_FONT_MIN_CSS / LABEL_FONT_LOGICAL
-  );
 
   // Five tiers: 1, 2, 3, 4, and 5+ solutions. Colors come from the existing
   // quiz answer palette in core.xerafin.js (colorAnswers).
@@ -64,8 +57,6 @@ var AlphasharkLayout = (function () {
     var naturalFont = scale > 0 ? LABEL_FONT_LOGICAL * scale : 0;
     var labelFontCss = clamp(naturalFont, LABEL_FONT_MIN_CSS, LABEL_FONT_MAX_CSS);
     var labelFontLogical = scale > 0 ? labelFontCss / scale : LABEL_FONT_LOGICAL;
-    var tooSmall = cssWidth <= 0 || cssHeight <= 0 ||
-                   arenaWidth < MIN_PLAYABLE_WIDTH;
 
     return {
       cssWidth: cssWidth,
@@ -86,9 +77,7 @@ var AlphasharkLayout = (function () {
       laneCount: LANE_COUNT,
       hudHeightLogical: HUD_HEIGHT_LOGICAL,
       labelFontCss: labelFontCss,
-      labelFontLogical: labelFontLogical,
-      minPlayableWidth: MIN_PLAYABLE_WIDTH,
-      tooSmall: tooSmall
+      labelFontLogical: labelFontLogical
     };
   }
 
@@ -210,7 +199,6 @@ var AlphasharkLayout = (function () {
     LABEL_PADDING_X_LOGICAL: LABEL_PADDING_X_LOGICAL,
     LABEL_PADDING_Y_LOGICAL: LABEL_PADDING_Y_LOGICAL,
     LABEL_GAP_LOGICAL: LABEL_GAP_LOGICAL,
-    MIN_PLAYABLE_WIDTH: MIN_PLAYABLE_WIDTH,
     TIER_COLORS: TIER_COLORS.slice(),
     computeLayout: computeLayout,
     toCssPoint: toCssPoint,

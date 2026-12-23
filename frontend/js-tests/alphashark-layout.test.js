@@ -20,7 +20,6 @@ test('fits a 16:9 arena into the stage and computes HiDPI backing dimensions', f
   assert.strictEqual(layout.backingWidth, 1600);
   assert.strictEqual(layout.backingHeight, 1200);
   assert.strictEqual(layout.dpr, 2);
-  assert.strictEqual(layout.tooSmall, false);
   close(layout.labelFontCss, 32 * (800 / 1200));
   assert.ok(layout.labelFontCss >= AlphasharkLayout.LABEL_FONT_MIN_CSS);
   assert.ok(layout.labelFontCss <= AlphasharkLayout.LABEL_FONT_MAX_CSS);
@@ -33,31 +32,32 @@ test('letterboxes a wide stage and clamps the label font at large sizes', functi
   close(layout.arenaCss.width, 700 * (16 / 9));
   assert.ok(layout.arenaCss.x > 0);
   close(layout.arenaCss.y, 0);
-  assert.strictEqual(layout.tooSmall, false);
   assert.strictEqual(layout.labelFontCss, AlphasharkLayout.LABEL_FONT_MAX_CSS);
 });
 
-test('small or empty stages are flagged tooSmall and use minimum readable font', function () {
+function minimumReadableWidth() {
+  return Math.ceil(AlphasharkLayout.LOGICAL_WIDTH *
+                   AlphasharkLayout.LABEL_FONT_MIN_CSS /
+                   AlphasharkLayout.LABEL_FONT_LOGICAL);
+}
+
+test('small stages clamp the label font and empty stages keep minimal backing dimensions', function () {
   const tiny = AlphasharkLayout.computeLayout({ width: 360, height: 240, dpr: 1 });
   close(tiny.arenaCss.width, 360);
   close(tiny.arenaCss.height, 202.5);
-  assert.strictEqual(tiny.tooSmall, true);
   assert.strictEqual(tiny.labelFontCss, AlphasharkLayout.LABEL_FONT_MIN_CSS);
-  assert.ok(tiny.minPlayableWidth > 360);
 
   const empty = AlphasharkLayout.computeLayout({ width: 0, height: 0, dpr: 2 });
-  assert.strictEqual(empty.tooSmall, true);
   assert.strictEqual(empty.backingWidth, 1);
   assert.strictEqual(empty.backingHeight, 1);
 });
 
-test('the minimum playable width reaches the minimum label font', function () {
+test('the natural label font reaches the minimum at the readable width threshold', function () {
   const layout = AlphasharkLayout.computeLayout({
-    width: AlphasharkLayout.MIN_PLAYABLE_WIDTH,
+    width: minimumReadableWidth(),
     height: 500,
     dpr: 1
   });
-  assert.strictEqual(layout.tooSmall, false);
   close(layout.labelFontCss, AlphasharkLayout.LABEL_FONT_MIN_CSS, 0.02);
 });
 
@@ -68,7 +68,7 @@ test('caps excessive DPR and invalid values fall back safely', function () {
 
   const bad = AlphasharkLayout.computeLayout({ width: 200, height: 100, dpr: -5 });
   assert.strictEqual(bad.dpr, 1);
-  assert.strictEqual(bad.tooSmall, true);
+  assert.strictEqual(bad.backingWidth, 200);
 });
 
 test('CSS and logical point mappings round-trip', function () {
@@ -116,9 +116,9 @@ test('shark layout moves left to right and keeps labels inside the arena', funct
   assert.ok(end.label.x + end.label.width <= 1200 - 4);
 });
 
-test('labels sit above sharks and stay inside their lane even at the minimum size', function () {
+test('labels sit above sharks and stay inside their lane at the readable width threshold', function () {
   const layout = AlphasharkLayout.computeLayout({
-    width: AlphasharkLayout.MIN_PLAYABLE_WIDTH,
+    width: minimumReadableWidth(),
     height: 500,
     dpr: 1
   });

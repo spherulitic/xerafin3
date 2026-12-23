@@ -63,16 +63,14 @@ test('opening Alphashark creates a floatable 1_h panel with the shared answer ar
     assert.ok(w.document.getElementById('alphasharkCanvas'));
     assert.strictEqual(w.document.getElementById('alphasharkCanvas').getAttribute('aria-hidden'), 'true');
     assert.ok(w.document.getElementById('alphasharkStartOverlay'));
-    assert.ok(w.document.getElementById('alphasharkSizePrompt'));
-    assert.strictEqual(w.document.getElementById('alphasharkSizePrompt').hidden, false,
-                       'zero-sized jsdom stage should show the expand prompt');
+    assert.strictEqual(w.document.getElementById('alphasharkSizePrompt'), null,
+                       'the blocking expand prompt is removed');
     assert.ok(w.document.getElementById('alphasharkWaveBanner'));
     assert.strictEqual(w.document.getElementById('alphasharkWaveBanner').hidden, true);
     assert.ok(w.document.getElementById('alphasharkMuteButton'));
     assert.strictEqual(w.document.getElementById('alphasharkMuteButton').getAttribute('aria-pressed'),
                        'false');
     assert.ok(w.alphashark.renderer);
-    assert.strictEqual(w.alphashark.tooSmall, true);
     assert.strictEqual(w.document.getElementById('alphasharkQuizName').textContent, 'My Quiz');
     assert.strictEqual(w.document.getElementById('alphasharkStartStatus').textContent,
                        'Press Enter to begin.');

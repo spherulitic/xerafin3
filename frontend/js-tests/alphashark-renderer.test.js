@@ -53,7 +53,6 @@ test('resize sizes the backing store, fits 16:9, and draws the arena', function 
   assert.strictEqual(layout.arenaCss.width, 800);
   assert.strictEqual(layout.arenaCss.height, 450);
   assert.strictEqual(layout.arenaCss.y, 75);
-  assert.strictEqual(layout.tooSmall, false);
 
   renderer.render(1000);
   assert.ok(ctx.ops.some(function (op) { return op.op === 'fillRect'; }));
@@ -185,20 +184,21 @@ test('resizing preserves the preview snapshot and redraws at the new scale', fun
   assert.ok(matches[0].x > firstRight);
 });
 
-test('reports tooSmall changes as the container shrinks and grows', function () {
-  const changes = [];
-  const { renderer } = makeRenderer({
-    onTooSmallChange: function (tooSmall) { changes.push(tooSmall); }
+test('renders at narrow laptop-sized stages without a size gate', function () {
+  const { renderer, ctx, canvas } = makeRenderer();
+  const layout = renderer.resize(360, 240, 1);
+  assert.strictEqual(canvas.width, 360);
+  assert.strictEqual(canvas.height, 240);
+  assert.ok(layout.arenaCss.width > 0);
+  renderer.setPreviewSnapshot({
+    status: 'running', lives: 3, score: 10, streak: 1,
+    sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
+               typedAnswers: [], lane: 0, progress: 0.4 }],
+    finished: []
   });
-  assert.deepStrictEqual(changes, [false]);
-
-  renderer.resize(360, 240, 1);
-  assert.strictEqual(renderer.layout.tooSmall, true);
-  assert.deepStrictEqual(changes, [false, true]);
-
-  renderer.resize(800, 600, 1);
-  assert.strictEqual(renderer.layout.tooSmall, false);
-  assert.deepStrictEqual(changes, [false, true, false]);
+  renderer.render(100);
+  assert.ok(texts(ctx).includes('AB'));
+  assert.ok(texts(ctx).includes('SCORE 10'));
 });
 
 test('the render loop runs the frame hook, redraws, and stops cleanly', function () {
@@ -598,7 +598,7 @@ test('pause, game-over, and ended states draw their overlays', function () {
   assert.ok(texts(ctx).includes('25 waves cleared!'));
 });
 
-test('resize invokes the optional onResize callback even when tooSmall does not change', function () {
+test('resize invokes the optional onResize callback', function () {
   const calls = [];
   const { renderer } = makeRenderer({
     onResize: function (layout) { calls.push(layout.arenaCss.width); }
@@ -631,8 +631,7 @@ test('the renderer script loads before its sibling layout/assets scripts without
     const renderer = new w.AlphasharkRenderer(canvas, {
       container: { clientWidth: 800, clientHeight: 600 }
     });
-    const layout = renderer.resize(800, 600, 1);
-    assert.strictEqual(layout.tooSmall, false);
+    renderer.resize(800, 600, 1);
     renderer.render(1);
     assert.ok(texts(ctx).includes('LIVES 3'));
   } finally {
