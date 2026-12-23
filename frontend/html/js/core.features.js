@@ -1,18 +1,14 @@
 // Frontend feature flags. Loaded before core.xScripts.js so the script loader
 // can skip feature-gated files without requesting them.
 //
-// window.XERAFIN_ENV is injected by frontend/Dockerfile from the NGINX_ENV
-// build arg: local/dev builds default to "dev", prod builds to "prod".
-// A localStorage override allows QA on any build without changing code:
-//   localStorage.setItem('alphasharkEnabled', 'true')   // force on
+// Features are enabled by default in all builds. The localStorage override
+// remains as an emergency kill switch / QA switch:
 //   localStorage.setItem('alphasharkEnabled', 'false')  // force off
-// This is a visibility gate for work in progress, not an access control.
+//   localStorage.setItem('alphasharkEnabled', 'true')   // force on
+// This is a visibility gate, not an access control.
 (function () {
-  var env = (typeof window !== 'undefined' && typeof window.XERAFIN_ENV === 'string')
-    ? window.XERAFIN_ENV
-    : '';
   var defaults = {
-    alphashark: env === 'dev'
+    alphashark: true
   };
   var storageKeys = {
     alphashark: 'alphasharkEnabled'
