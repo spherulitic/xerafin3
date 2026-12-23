@@ -72,7 +72,9 @@ function AlphasharkEngine(options) {
     wordPoints: alphasharkNonNegative(options.wordPoints, 10),
     completionBonusPerLengthSquared: alphasharkNonNegative(
       options.completionBonusPerLengthSquared, 1),
-    streakBonus: alphasharkNonNegative(options.streakBonus, 5)
+    streakBonus: alphasharkNonNegative(options.streakBonus, 5),
+    extraLifeScoreInterval: alphasharkNonNegative(
+      options.extraLifeScoreInterval, 5000)
   };
   this.startingLives = alphasharkPositiveInt(options.lives, 3);
   this.reset();
@@ -86,6 +88,8 @@ AlphasharkEngine.prototype = {
     this.lives = this.startingLives;
     this.score = 0;
     this.streak = 0;
+    this._nextExtraLifeScore = this.config.extraLifeScoreInterval > 0
+      ? this.config.extraLifeScoreInterval : Infinity;
     this.elapsedMs = 0;
     this.sharks = [];
     this.finished = [];
@@ -177,6 +181,15 @@ AlphasharkEngine.prototype = {
     return { ok: true, sharkId: shark.id };
   },
 
+  _awardExtraLives: function () {
+    var interval = this.config.extraLifeScoreInterval;
+    if (!(interval > 0)) { return; }
+    while (this.score >= this._nextExtraLifeScore) {
+      this.lives += 1;
+      this._nextExtraLifeScore += interval;
+    }
+  },
+
   // Resolve a typed word against active sharks. Returns a result object and
   // queues word-accepted/word-rejected/shark-solved events as appropriate.
   submitWord: function (rawWord) {
@@ -213,6 +226,7 @@ AlphasharkEngine.prototype = {
     target.remaining.splice(answerIndex, 1);
     target.typedAnswers.push(word);
     this.score += this.config.wordPoints;
+    this._awardExtraLives();
 
     var remaining = target.remaining.length;
     var solved = remaining === 0;
@@ -248,6 +262,7 @@ AlphasharkEngine.prototype = {
       this.score += target.alpha.length * target.alpha.length *
                      this.config.completionBonusPerLengthSquared +
                      this.config.streakBonus * this.streak;
+      this._awardExtraLives();
       result.score = this.score;
       result.streak = this.streak;
 

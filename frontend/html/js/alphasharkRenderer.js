@@ -1181,7 +1181,7 @@
       var lifeEntry = this.assetManifest && this.assetManifest.life;
       var lifeFrames = lifeEntry && lifeEntry.frames;
       if (this.images.life && lifeEntry && lifeFrames &&
-          lives >= 0 && lives <= 4 && Math.floor(lives) === lives) {
+          lives >= 0 && lives <= 8 && Math.floor(lives) === lives) {
         var iconWidth = Number(lifeFrames.width) || 48;
         var iconGap = 4;
         for (var li = 0; li < lives; li++) {
@@ -1192,8 +1192,8 @@
         drewLives = true;
       }
       if (!drewLives) { ctx.fillText('LIVES ' + lives, 18, y); }
-      ctx.fillText('SCORE ' + score, 240, y);
-      ctx.fillText('STREAK ' + streak, 520, y);
+      ctx.fillText('SCORE ' + score, 440, y);
+      ctx.fillText('STREAK ' + streak, 800, y);
       ctx.restore();
     }
   };

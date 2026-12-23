@@ -503,6 +503,20 @@ test('HUD draws one life icon per remaining life and falls back to text', functi
   renderer.render(100);
   assert.strictEqual(countLifeIcons(), 3);
   assert.strictEqual(texts(ctx).includes('LIVES 3'), false);
+  const scoreText = ctx.ops.find(function (op) {
+    return op.op === 'text' && op.text === 'SCORE 10';
+  });
+  const streakText = ctx.ops.find(function (op) {
+    return op.op === 'text' && op.text === 'STREAK 1';
+  });
+  assert.strictEqual(scoreText.x, 440, 'score is shifted right for extra life room');
+  assert.strictEqual(streakText.x, 800, 'streak is shifted right for extra life room');
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'running', lives: 4, score: 20, streak: 1,
+                                sharks: [], finished: [] });
+  renderer.render(150);
+  assert.strictEqual(countLifeIcons(), 4, 'an extra life adds another icon');
 
   ctx.ops.length = 0;
   renderer.setPreviewSnapshot({ status: 'running', lives: 1, score: 10, streak: 1,

@@ -267,6 +267,59 @@ test('score and streak rewards accumulate and reset on a miss', function () {
   assert.strictEqual(engine.score, 53);
 });
 
+test('awards an extra life at each 5000-point threshold', function () {
+  const engine = new AlphasharkEngine({
+    lives: 2,
+    wordPoints: 5000,
+    completionBonusPerLengthSquared: 1,
+    streakBonus: 0,
+    extraLifeScoreInterval: 5000
+  });
+  engine.start();
+  engine.spawnShark({
+    questionId: 'a', alpha: 'AB', answers: ['AB'], lane: 0, travelMs: 1000
+  });
+  let result = engine.submitWord('AB');
+  assert.strictEqual(result.score, 5004);
+  assert.strictEqual(engine.lives, 3, 'crossing 5000 awards an extra life');
+
+  engine.spawnShark({
+    questionId: 'b', alpha: 'CD', answers: ['CD'], lane: 1, travelMs: 1000
+  });
+  result = engine.submitWord('CD');
+  assert.strictEqual(result.score, 10008);
+  assert.strictEqual(engine.lives, 4, 'crossing 10000 awards another life');
+
+  engine.spawnShark({
+    questionId: 'c', alpha: 'EF', answers: ['EF'], lane: 2, travelMs: 1000
+  });
+  engine.tick(1000);
+  assert.strictEqual(engine.lives, 3, 'a miss still consumes one life');
+
+  engine.reset();
+  assert.strictEqual(engine.lives, 2);
+  assert.strictEqual(engine.score, 0);
+
+  const normal = new AlphasharkEngine();
+  assert.strictEqual(normal.config.extraLifeScoreInterval, 5000);
+  normal.start();
+  normal.spawnShark({
+    questionId: 'n', alpha: 'AB', answers: ['AB'], lane: 0, travelMs: 1000
+  });
+  normal.submitWord('AB');
+  assert.strictEqual(normal.lives, 3, 'small scores do not award extra lives');
+
+  const disabled = new AlphasharkEngine({
+    lives: 3, wordPoints: 10000, extraLifeScoreInterval: 0
+  });
+  disabled.start();
+  disabled.spawnShark({
+    questionId: 'd', alpha: 'AB', answers: ['AB'], lane: 0, travelMs: 1000
+  });
+  disabled.submitWord('AB');
+  assert.strictEqual(disabled.lives, 3, 'an interval of 0 disables extra lives');
+});
+
 test('snapshots are detached from the live game state', function () {
   const engine = new AlphasharkEngine();
   engine.start();
