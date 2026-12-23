@@ -25,40 +25,43 @@ function makeWindow(env, storage) {
   return { dom, w };
 }
 
-test('alphashark is off without a build environment', function () {
+test('alphashark is enabled by default without a build environment', function () {
   const { dom, w } = makeWindow();
   try {
-    assert.strictEqual(w.xerafinFeatures.enabled('alphashark'), false);
+    assert.strictEqual(w.xerafinFeatures.enabled('alphashark'), true);
   } finally { dom.window.close(); }
 });
 
-test('dev enables alphashark and prod disables it', function () {
+test('alphashark is enabled by default in dev and prod builds', function () {
   const dev = makeWindow('dev');
   const prod = makeWindow('prod');
   try {
     assert.strictEqual(dev.w.xerafinFeatures.enabled('alphashark'), true);
-    assert.strictEqual(prod.w.xerafinFeatures.enabled('alphashark'), false);
+    assert.strictEqual(prod.w.xerafinFeatures.enabled('alphashark'), true);
   } finally {
     dev.dom.window.close();
     prod.dom.window.close();
   }
 });
 
-test('localStorage override wins over the build default', function () {
-  const prod = makeWindow('prod', { alphasharkEnabled: 'true' });
-  const dev = makeWindow('dev', { alphasharkEnabled: 'false' });
+test('localStorage override wins over the default', function () {
+  const forcedOff = makeWindow('prod', { alphasharkEnabled: 'false' });
+  const forcedOffDev = makeWindow('dev', { alphasharkEnabled: '0' });
+  const forcedOn = makeWindow('prod', { alphasharkEnabled: 'true' });
   try {
-    assert.strictEqual(prod.w.xerafinFeatures.enabled('alphashark'), true);
-    assert.strictEqual(dev.w.xerafinFeatures.enabled('alphashark'), false);
-    assert.strictEqual(prod.w.xerafinFeatures.enabled('unknownFeature'), false);
+    assert.strictEqual(forcedOff.w.xerafinFeatures.enabled('alphashark'), false);
+    assert.strictEqual(forcedOffDev.w.xerafinFeatures.enabled('alphashark'), false);
+    assert.strictEqual(forcedOn.w.xerafinFeatures.enabled('alphashark'), true);
+    assert.strictEqual(forcedOn.w.xerafinFeatures.enabled('unknownFeature'), false);
   } finally {
-    prod.dom.window.close();
-    dev.dom.window.close();
+    forcedOff.dom.window.close();
+    forcedOffDev.dom.window.close();
+    forcedOn.dom.window.close();
   }
 });
 
 test('feature-gated scripts are not requested while the flag is off', async function () {
-  const { dom, w } = makeWindow('prod');
+  const { dom, w } = makeWindow('prod', { alphasharkEnabled: 'false' });
   try {
     w.$ = { ajaxSetup: function () {} };
     w.eval(XSCRIPTS);
@@ -90,9 +93,9 @@ test('feature-gated scripts are not requested while the flag is off', async func
   } finally { dom.window.close(); }
 });
 
-test('activeApps appends Alphashark only when enabled and keeps existing indexes', function () {
-  const off = makeWindow('prod');
-  const on = makeWindow('prod', { alphasharkEnabled: 'true' });
+test('activeApps appends Alphashark by default and honors the kill switch', function () {
+  const off = makeWindow('prod', { alphasharkEnabled: 'false' });
+  const on = makeWindow('prod');
   try {
     off.w.eval(XERAFIN);
     on.w.eval(XERAFIN);
