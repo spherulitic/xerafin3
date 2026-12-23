@@ -519,6 +519,12 @@ test('HUD draws one life icon per remaining life and falls back to text', functi
   assert.strictEqual(countLifeIcons(), 4, 'an extra life adds another icon');
 
   ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'running', lives: 10, score: 40000, streak: 5,
+                                sharks: [], finished: [] });
+  renderer.render(175);
+  assert.strictEqual(countLifeIcons(), 10, 'many extra lives still render icons');
+
+  ctx.ops.length = 0;
   renderer.setPreviewSnapshot({ status: 'running', lives: 1, score: 10, streak: 1,
                                 sharks: [], finished: [] });
   renderer.render(200);

@@ -1181,13 +1181,20 @@
       var lifeEntry = this.assetManifest && this.assetManifest.life;
       var lifeFrames = lifeEntry && lifeEntry.frames;
       if (this.images.life && lifeEntry && lifeFrames &&
-          lives >= 0 && lives <= 8 && Math.floor(lives) === lives) {
+          lives >= 0 && Math.floor(lives) === lives) {
         var iconWidth = Number(lifeFrames.width) || 48;
         var iconGap = 4;
+        var availableWidth = 422 - 18;
+        var totalWidth = lives > 0
+          ? lives * iconWidth + (lives - 1) * iconGap : 0;
+        var iconScale = totalWidth > availableWidth
+          ? availableWidth / totalWidth : 1;
+        var drawnWidth = iconWidth * iconScale;
+        var drawnGap = iconGap * iconScale;
         for (var li = 0; li < lives; li++) {
           this._drawSpriteFrame(ctx, this.images.life, lifeEntry, 0,
-                                18 + iconWidth / 2 + li * (iconWidth + iconGap),
-                                hudHeight / 2);
+                                18 + drawnWidth / 2 + li * (drawnWidth + drawnGap),
+                                hudHeight / 2, iconScale);
         }
         drewLives = true;
       }
