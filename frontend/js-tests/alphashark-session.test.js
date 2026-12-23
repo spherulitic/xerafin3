@@ -531,7 +531,7 @@ test('a failed submission keeps retrying after panel close and still updates pro
     }
   });
 
-test('too-small pauses automatically and resumes on expand; manual pause stays paused',
+test('narrow laptop-sized stages keep playing without an expand prompt',
   async function () {
     const harness = makeSessionWindow({ questions: [questionPayload('ABCDEF', 1)] });
     const w = harness.w;
@@ -540,35 +540,21 @@ test('too-small pauses automatically and resumes on expand; manual pause stays p
       await start(harness);
       game.onFrame(0, 1000);
       const box = w.document.getElementById('answerBox');
-      const sizePrompt = w.document.getElementById('alphasharkSizePrompt');
+      assert.strictEqual(w.document.getElementById('alphasharkSizePrompt'), null);
 
       game.renderer.resize(360, 240, 1);
-      assert.strictEqual(game.tooSmall, true);
-      assert.strictEqual(sizePrompt.hidden, false);
-      assert.strictEqual(game.state, 'paused');
-      assert.strictEqual(game.engine.status, 'paused');
-      assert.strictEqual(game._pausedForSize, true);
-      assert.strictEqual(w.document.getElementById('leftButton').disabled, true);
-      const progress = game.getRenderSnapshot().sharks[0].progress;
-      game.onFrame(1000, 2000);
-      assert.strictEqual(game.getRenderSnapshot().sharks[0].progress, progress);
-
-      game.renderer.resize(800, 500, 1);
-      assert.strictEqual(game.tooSmall, false);
-      assert.strictEqual(sizePrompt.hidden, true);
       assert.strictEqual(game.state, 'active');
       assert.strictEqual(game.engine.status, 'running');
-      assert.strictEqual(game._pausedForSize, false);
       assert.strictEqual(box.disabled, false);
-      assert.strictEqual(w.document.activeElement, box);
+      const progress = game.getRenderSnapshot().sharks[0].progress;
+      game.onFrame(1000, 2000);
+      assert.ok(game.getRenderSnapshot().sharks[0].progress > progress,
+                'the game keeps moving at a narrow stage size');
 
       w.document.getElementById('leftButton').click();
       assert.strictEqual(game.state, 'paused');
-      assert.strictEqual(game._pausedForSize, false);
-      game.renderer.resize(360, 240, 1);
-      assert.strictEqual(game.state, 'paused');
       game.renderer.resize(800, 500, 1);
-      assert.strictEqual(game.state, 'paused', 'manual pause is not auto-resumed');
+      assert.strictEqual(game.state, 'paused', 'manual pause persists across resize');
       assert.strictEqual(w.document.getElementById('leftButton').textContent, 'Resume');
       w.document.getElementById('leftButton').click();
       assert.strictEqual(game.state, 'active');

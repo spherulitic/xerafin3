@@ -135,8 +135,6 @@
     this.snapshotProvider = (typeof options.getSnapshot === 'function')
       ? options.getSnapshot : null;
     this.onFrame = (typeof options.onFrame === 'function') ? options.onFrame : null;
-    this.onTooSmallChange = (typeof options.onTooSmallChange === 'function')
-      ? options.onTooSmallChange : null;
     this.onResize = (typeof options.onResize === 'function') ? options.onResize : null;
     this.assetManifest = options.assetManifest || Manifest;
     this.ImageCtor = options.Image ||
@@ -154,7 +152,6 @@
     this.destroyed = false;
     this.rafId = null;
     this.lastNow = null;
-    this._lastTooSmall = null;
     this._resizeObserver = null;
     this._raf = getRequestAnimationFrame(options);
     this._caf = getCancelAnimationFrame(options);
@@ -388,10 +385,6 @@
         this.canvas.width = this.layout.backingWidth;
         this.canvas.height = this.layout.backingHeight;
       }
-      if (this._lastTooSmall !== this.layout.tooSmall) {
-        this._lastTooSmall = this.layout.tooSmall;
-        if (this.onTooSmallChange) { this.onTooSmallChange(this.layout.tooSmall, this.layout); }
-      }
       if (this.onResize) { this.onResize(this.layout); }
       return this.layout;
     },
@@ -437,7 +430,6 @@
       this.previewSnapshot = null;
       this.onFrame = null;
       this.snapshotProvider = null;
-      this.onTooSmallChange = null;
       this.onResize = null;
       this._lastSnapshot = null;
       this.effects = [];

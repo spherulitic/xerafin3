@@ -50,17 +50,14 @@ function Alphashark(quizinfo) {
   this.wrapper = null;
   this.stage = null;
   this.startOverlay = null;
-  this.sizePrompt = null;
   this.waveBanner = null;
   this.muteButton = null;
-  this.tooSmall = false;
   this.renderer = null;
   this.engine = null;
   this.adapter = null;
   this.scheduler = null;
   this._generation = 0;
   this._pendingStop = Promise.resolve();
-  this._pausedForSize = false;
   this._flashTimer = null;
   this._waveBannerTimer = null;
   this._boundDocumentKeydown = null;
@@ -102,18 +99,6 @@ Alphashark.prototype = {
     startOverlay.className = 'alphasharkStartOverlay';
     stage.appendChild(startOverlay);
 
-    var sizePrompt = document.createElement('div');
-    sizePrompt.id = 'alphasharkSizePrompt';
-    sizePrompt.className = 'alphasharkSizePrompt';
-    sizePrompt.hidden = true;
-    var sizeTitle = document.createElement('strong');
-    sizeTitle.textContent = 'Expand panel to play';
-    var sizeBody = document.createElement('span');
-    sizeBody.textContent = 'Use the expand icon in the panel header for a larger arena.';
-    sizePrompt.appendChild(sizeTitle);
-    sizePrompt.appendChild(sizeBody);
-    stage.appendChild(sizePrompt);
-
     var waveBanner = document.createElement('div');
     waveBanner.id = 'alphasharkWaveBanner';
     waveBanner.className = 'alphasharkWaveBanner';
@@ -129,7 +114,6 @@ Alphashark.prototype = {
     this.wrapper = wrapper;
     this.stage = stage;
     this.startOverlay = startOverlay;
-    this.sizePrompt = sizePrompt;
     this.waveBanner = waveBanner;
     this.muteButton = muteButton;
     this._refreshMuteButton();
@@ -138,7 +122,6 @@ Alphashark.prototype = {
       this.renderer = new AlphasharkRenderer(canvas, {
         container: stage,
         getSnapshot: function () { return self.getRenderSnapshot(); },
-        onTooSmallChange: function (tooSmall) { self.setTooSmall(tooSmall); },
         onResize: function () { self._onRendererResize(); }
       });
       this.renderer.setFrameHook(function (dt, now) { self.onFrame(dt, now); });
@@ -230,18 +213,6 @@ Alphashark.prototype = {
     card.appendChild(button);
 
     host.appendChild(card);
-  },
-
-  setTooSmall: function (tooSmall) {
-    this.tooSmall = !!tooSmall;
-    if (this.sizePrompt) { this.sizePrompt.hidden = !this.tooSmall; }
-    if (this.destroyed) { return; }
-    if (this.tooSmall) {
-      if (this.state === 'active') { this._pauseForSize(); }
-    }
-    else if (this.state === 'paused' && this._pausedForSize) {
-      this._resumeActive();
-    }
   },
 
   _onRendererResize: function () {
@@ -372,7 +343,6 @@ Alphashark.prototype = {
     this.state = 'ready';
     this.completionReason = null;
     this.lastError = null;
-    this._pausedForSize = false;
     this._hideWaveBanner();
     this._setInputEnabled(true, 'Press Enter to begin');
     this._setButtons('Pause', 'End', false, false);
@@ -388,7 +358,6 @@ Alphashark.prototype = {
     this._generation += 1;
     this.state = 'error';
     this.completionReason = null;
-    this._pausedForSize = false;
     this._disposeGameObjects();
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
@@ -405,14 +374,12 @@ Alphashark.prototype = {
     var self = this;
     if (this.destroyed) { return Promise.resolve(); }
     if (alphasharkStateInProgress(this.state)) { return Promise.resolve(); }
-    if (this.tooSmall) { return Promise.resolve(); }
 
     this._generation += 1;
     var token = this._generation;
     this.state = 'loading';
     this.completionReason = null;
     this.lastError = null;
-    this._pausedForSize = false;
     this._refreshMuteButton();
     this._hideWaveBanner();
     this._setInputEnabled(false, 'Loading...');
@@ -489,7 +456,6 @@ Alphashark.prototype = {
   _beginActiveWave: function (waveNumber) {
     if (this.destroyed) { return; }
     this.state = 'active';
-    this._pausedForSize = false;
     this.lastError = null;
     if (this.startOverlay) { this.startOverlay.hidden = true; }
     this._clearAnswerBoxFlash();
@@ -498,10 +464,6 @@ Alphashark.prototype = {
     var box = document.getElementById('answerBox');
     if (box) { box.value = ''; }
     this._showWaveBanner(waveNumber);
-    if (this.tooSmall) {
-      this._pauseForSize();
-      return;
-    }
     this._focusAnswerBox();
   },
 
@@ -554,7 +516,6 @@ Alphashark.prototype = {
     var completed = this.scheduler.waveNumber;
     var next = completed + 1;
     this.state = 'wave-splash';
-    this._pausedForSize = false;
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
     this._setInputEnabled(false, 'Wave ' + completed + ' complete');
@@ -577,7 +538,6 @@ Alphashark.prototype = {
     var token = this._generation;
     var nextWave = this.scheduler.waveNumber + 1;
     this.state = 'loading-wave';
-    this._pausedForSize = false;
     this._hideWaveBanner();
     this._setInputEnabled(false, 'Loading next wave...');
     this._setButtons('Pause', 'End', false, false);
@@ -779,11 +739,9 @@ Alphashark.prototype = {
 
   togglePause: function () {
     if (this.state === 'active') {
-      if (this.tooSmall) { return; }
       this._manualPause();
     }
     else if (this.state === 'paused') {
-      if (this.tooSmall || this._pausedForSize) { return; }
       this._resumeActive();
     }
   },
@@ -792,31 +750,16 @@ Alphashark.prototype = {
     if (!this.engine) { return; }
     this.engine.pause();
     this.state = 'paused';
-    this._pausedForSize = false;
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
     this._setInputEnabled(false, 'Paused');
     this._setButtons('Resume', 'End', true, true);
   },
 
-  _pauseForSize: function () {
-    if (!this.engine) { return; }
-    if (this.state === 'active') {
-      this.engine.pause();
-      this.state = 'paused';
-    }
-    this._pausedForSize = true;
-    this._hideWaveBanner();
-    this._clearAnswerBoxFlash();
-    this._setInputEnabled(false, 'Expand panel to play');
-    this._setButtons('Resume', 'End', false, true);
-  },
-
   _resumeActive: function () {
     if (!this.engine) { return; }
     this.engine.resume();
     this.state = 'active';
-    this._pausedForSize = false;
     this._setInputEnabled(true, 'Type a solution');
     this._setButtons('Pause', 'End', true, true);
     this._focusAnswerBox();
@@ -836,7 +779,6 @@ Alphashark.prototype = {
     if (this.destroyed) { return; }
     this.state = 'bite';
     this._biteElapsedMs = 0;
-    this._pausedForSize = false;
     this._stopAnswerAreaTimer();
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
@@ -892,7 +834,6 @@ Alphashark.prototype = {
   _showBiteSplash: function () {
     if (this.destroyed) { return; }
     this.state = 'bite-splash';
-    this._pausedForSize = false;
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
     var livesLeft = this.engine ? this.engine.lives : 0;
@@ -907,16 +848,11 @@ Alphashark.prototype = {
   resumeAfterBite: function () {
     if (this.destroyed || this.state !== 'bite-splash') { return; }
     this.state = 'active';
-    this._pausedForSize = false;
     this._biteElapsedMs = 0;
     this._clearAnswerBoxFlash();
     if (this.startOverlay) { this.startOverlay.hidden = true; }
     this._setInputEnabled(true, 'Type a solution');
     this._setButtons('Pause', 'End', true, true);
-    if (this.tooSmall) {
-      this._pauseForSize();
-      return;
-    }
     this._focusAnswerBox();
   },
 
@@ -924,7 +860,6 @@ Alphashark.prototype = {
     if (this.destroyed) { return; }
     this.state = 'dying';
     this._dyingElapsedMs = 0;
-    this._pausedForSize = false;
     this._stopAnswerAreaTimer();
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
@@ -936,7 +871,6 @@ Alphashark.prototype = {
   _showGameOverSplash: function () {
     if (this.destroyed) { return; }
     this.state = 'game-over';
-    this._pausedForSize = false;
     this._stopAnswerAreaTimer();
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
@@ -966,7 +900,6 @@ Alphashark.prototype = {
   _finishTerminal: function (kind, completionReason) {
     this.state = kind;
     this.completionReason = completionReason || null;
-    this._pausedForSize = false;
     this._stopAnswerAreaTimer();
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
@@ -1115,7 +1048,6 @@ Alphashark.prototype = {
     this.destroyed = true;
     this.state = 'destroyed';
     this._generation += 1;
-    this._pausedForSize = false;
     this._clearAnswerBoxFlash();
     this._hideWaveBanner();
     if (this._boundDocumentKeydown) {
