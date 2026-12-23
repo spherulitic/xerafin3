@@ -12,7 +12,8 @@ served by nginx. No PopCap names, art, audio, or trade dress are used.
 
 ### `seabed-source.jpeg`, `submersible-source.png`, `life-icon-source.png`
 
-- **Source:** Provided by the project maintainer for Xerafin.
+- **Source:** AI-generated for Xerafin using Nano Banana (Google Gemini image generation).
+- **Created:** 2026-12-22.
 - The two PNG sources were alpha-thresholded, trimmed, and palette-compressed
   with ImageMagick for repository storage; the processed game assets are
   derived from the full-resolution originals.
