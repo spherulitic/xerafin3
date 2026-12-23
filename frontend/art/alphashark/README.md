@@ -72,9 +72,10 @@ failed images still fall back to the renderer's procedural drawing.
 
 ### `frontend/html/audio/chomp.mp3`
 
-- **Source:** Pixabay sound effect (provided by the project maintainer), used
-  under the Pixabay Content License / terms at
-  <https://pixabay.com/service/terms/>.
+- **Source:** Pixabay sound effect by
+  [freesound_community](https://pixabay.com/users/freesound_community-46691455/),
+  provided by the project maintainer and used under the Pixabay Content
+  License / terms at <https://pixabay.com/service/terms/>.
 - **Use:** Alphashark shark-bite/miss sound. Reuses the existing Alphashark audio
   hook path (`audio/chomp.mp3`) instead of the shared `thePling.mp3` bell sound.
 - Laser hit sounds remain the shared existing clips for now; a full Alphashark
