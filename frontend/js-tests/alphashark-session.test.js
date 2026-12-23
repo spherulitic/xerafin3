@@ -101,7 +101,7 @@ function makeSessionWindow(options) {
   load(w, 'alphashark.js');
 
   w.localStorage.clear();
-  w.localStorage.soundEnabled = 'false';
+  w.localStorage.soundEnabled = options.soundEnabled === true ? 'true' : 'false';
   w.localStorage.cardboxCurrent = '0';
   w.localStorage.qQCounter = 0;
   w.localStorage.qQCorrect = 0;
@@ -337,6 +337,55 @@ test('pause freezes state, End releases the run, and New Game restarts cleanly',
     }
   });
 
+test('mute button toggles soundEnabled, pauses active sounds, and blocks new playback',
+  async function () {
+    const harness = makeSessionWindow({
+      questions: makeOneSolutionQuestions(4),
+      soundEnabled: true
+    });
+    const w = harness.w;
+    const game = harness.game;
+    const played = [];
+    const paused = [];
+    w.Audio = function (src) {
+      this.src = src;
+      this.currentTime = 0;
+      this.pause = function () { paused.push(src); };
+      this.play = function () { played.push(src); return Promise.resolve(); };
+    };
+    try {
+      await start(harness);
+      const button = w.document.getElementById('alphasharkMuteButton');
+      assert.strictEqual(button.getAttribute('aria-pressed'), 'false');
+      assert.ok(button.textContent.indexOf('Sound') !== -1);
+      assert.strictEqual(button.title, 'Mute sound');
+
+      game._playSound('laser');
+      assert.deepStrictEqual(played, ['audio/laserShot.mp3']);
+      const pausesBefore = paused.length;
+
+      button.click();
+      assert.strictEqual(w.localStorage.soundEnabled, 'false');
+      assert.strictEqual(button.getAttribute('aria-pressed'), 'true');
+      assert.ok(button.textContent.indexOf('Muted') !== -1);
+      assert.strictEqual(button.title, 'Unmute sound');
+      assert.ok(paused.length > pausesBefore, 'muting pauses active sounds');
+      const countWhileMuted = played.length;
+      game._playSound('laser');
+      assert.strictEqual(played.length, countWhileMuted, 'muted sounds do not play');
+
+      button.click();
+      assert.strictEqual(w.localStorage.soundEnabled, 'true');
+      assert.strictEqual(button.getAttribute('aria-pressed'), 'false');
+      assert.strictEqual(button.title, 'Mute sound');
+      game._playSound('chomp');
+      assert.strictEqual(played[played.length - 1], 'audio/chomp.mp3');
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
 test('terminal review tabs support keyboard navigation without affecting the game',
   async function () {
     const harness = makeSessionWindow({ questions: makeOneSolutionQuestions(8) });
@@ -552,8 +601,8 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
         if (life < 2) {
           assert.strictEqual(game.state, 'bite');
           assert.strictEqual(game.engine.lives, 2 - life);
-          game.onFrame(1000, now);
-          now += 1000;
+          game.onFrame(1500, now);
+          now += 1500;
           assert.strictEqual(game.state, 'bite-splash');
           w.document.getElementById('alphasharkContinueButton').click();
           assert.strictEqual(game.state, 'active');
@@ -596,6 +645,14 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
     });
     const w = harness.w;
     const game = harness.game;
+    const played = [];
+    w.localStorage.soundEnabled = 'true';
+    w.Audio = function (src) {
+      this.src = src;
+      this.currentTime = 0;
+      this.pause = function () {};
+      this.play = function () { played.push(src); return Promise.resolve(); };
+    };
     try {
       await start(harness);
       game.onFrame(0, 1000);
@@ -606,6 +663,9 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
       assert.strictEqual(game.state, 'bite');
       assert.strictEqual(game.engine.status, 'running');
       assert.strictEqual(game.engine.lives, 2);
+      assert.ok(played.some(function (src) { return src.indexOf('chomp.mp3') !== -1; }),
+                'miss plays the chomp sound');
+      assert.strictEqual(played.some(function (src) { return src.indexOf('thePling') !== -1; }), false);
       const before = game.getRenderSnapshot().sharks[0].progress;
       assert.strictEqual(w.document.getElementById('answerBox').disabled, true);
 
@@ -615,6 +675,10 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
                          'other sharks freeze during the swallow');
 
       game.onFrame(500, 5000);
+      assert.strictEqual(game.state, 'bite', 'swallow animation ends before the pause');
+      game.onFrame(400, 5400);
+      assert.strictEqual(game.state, 'bite', '500ms pause before the bite splash');
+      game.onFrame(100, 5500);
       assert.strictEqual(game.state, 'bite-splash');
       assert.strictEqual(w.document.getElementById('alphasharkStartOverlay').hidden, false);
       assert.strictEqual(w.document.querySelector('.alphasharkBiteSplash h3').textContent,
@@ -626,7 +690,7 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
       assert.strictEqual(w.document.getElementById('rightButton').textContent, 'End');
       assert.strictEqual(w.document.getElementById('rightButton').disabled, false);
 
-      game.onFrame(1000, 6000);
+      game.onFrame(500, 6000);
       assert.strictEqual(game.state, 'bite-splash');
       assert.strictEqual(game.getRenderSnapshot().sharks[0].progress, before);
 

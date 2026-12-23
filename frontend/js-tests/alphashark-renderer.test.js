@@ -283,16 +283,44 @@ const ENABLED_MANIFEST = {
   }
 };
 
-test('the default asset manifest carries paths and frame/pivot metadata but stays disabled', function () {
+test('the default asset manifest carries paths and frame/pivot metadata with assets enabled', function () {
   assert.ok(ALPHASHARK_ASSET_MANIFEST.background.src);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.vessel.src);
+  assert.ok(ALPHASHARK_ASSET_MANIFEST.life.src);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.src);
-  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.background.enabled, false);
-  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.shark.enabled, false);
+  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.background.enabled, true);
+  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.vessel.enabled, true);
+  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.life.enabled, true);
+  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.shark.enabled, true);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.frames.cols > 1);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.frames.rows > 1);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.pivot);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.labelAnchor);
+});
+
+test('the sprite sheet files exist and PNG dimensions match the manifest grids', function () {
+  const html = path.join(__dirname, '..', 'html');
+  Object.keys(ALPHASHARK_ASSET_MANIFEST).forEach(function (key) {
+    const src = ALPHASHARK_ASSET_MANIFEST[key].src;
+    assert.strictEqual(fs.existsSync(path.join(html, src)), true, src + ' should exist');
+  });
+
+  ['shark', 'vessel', 'life'].forEach(function (key) {
+    const frames = ALPHASHARK_ASSET_MANIFEST[key].frames;
+    const png = fs.readFileSync(path.join(html, ALPHASHARK_ASSET_MANIFEST[key].src));
+    assert.strictEqual(png.toString('ascii', 1, 4), 'PNG');
+    assert.strictEqual(png.readUInt32BE(16), frames.cols * frames.width);
+    assert.strictEqual(png.readUInt32BE(20), frames.rows * frames.height);
+  });
+
+  const sharkFrames = ALPHASHARK_ASSET_MANIFEST.shark.frames;
+  assert.deepStrictEqual(sharkFrames.swim, [0, 1]);
+  assert.deepStrictEqual(sharkFrames.swallow, [2]);
+  assert.deepStrictEqual(sharkFrames.hit, [3]);
+  assert.deepStrictEqual(sharkFrames.defeat, [4, 5]);
+  assert.strictEqual(sharkFrames.tierRows, 3);
+  assert.deepStrictEqual(sharkFrames.tierOrder,
+                         ['palegreen', 'khaki', 'salmon', 'plum', 'crimson']);
 });
 
 test('optional art loads through the manifest and is drawn when available', function () {
@@ -336,6 +364,200 @@ test('missing optional art falls back to procedural drawing without breaking the
   assert.strictEqual(ctx.ops.filter(function (op) { return op.op === 'drawImage'; }).length, 0);
   assert.ok(texts(ctx).includes('AB'));
   assert.ok(texts(ctx).includes('SCORE 0'));
+});
+
+test('shark sprites use the tier rows from the combined sheet', function () {
+  const { renderer, ctx } = makeRenderer({
+    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    Image: makeFakeImage(false)
+  });
+  renderer.resize(800, 600, 1);
+  renderer.setPreviewSnapshot({
+    status: 'running', lives: 3, score: 0, streak: 0,
+    sharks: [
+      { id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
+        typedAnswers: [], lane: 0, progress: 0.2 },
+      { id: 2, alpha: 'EOPRST', answers: ['A', 'B', 'C', 'D', 'E'],
+        remaining: ['A', 'B', 'C', 'D', 'E'], typedAnswers: [], lane: 2, progress: 0.5 }
+    ],
+    finished: []
+  });
+  renderer.render(0);
+  const draws = ctx.ops.filter(function (op) {
+    return op.op === 'drawImage' && op.args[3] === 240 && op.args[4] === 120;
+  }).map(function (op) { return op.args[2]; }).sort(function (a, b) { return a - b; });
+  assert.deepStrictEqual(draws, [0, 1440],
+                         'palegreen uses row 0 and crimson uses row 12');
+});
+
+test('word acceptance shows the hit frame briefly, then returns to swimming', function () {
+  const { renderer, ctx } = makeRenderer({
+    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    Image: makeFakeImage(false)
+  });
+  renderer.resize(800, 600, 1);
+  renderer.setPreviewSnapshot({
+    status: 'running', lives: 3, score: 0, streak: 0,
+    sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
+               typedAnswers: [], lane: 0, progress: 0.3 }],
+    finished: []
+  });
+  renderer.render(1000);
+  renderer.handleEvent({ type: 'word-accepted', sharkId: 1, alpha: 'AB',
+                         totalSolutions: 1 }, 1000);
+  ctx.ops.length = 0;
+  renderer.render(1000);
+  let draws = ctx.ops.filter(function (op) {
+    return op.op === 'drawImage' && op.args[3] === 240 && op.args[4] === 120;
+  });
+  assert.strictEqual(draws.length, 1);
+  assert.strictEqual(draws[0].args[2], 120, 'hit is frame 3 in the palegreen tier');
+
+  ctx.ops.length = 0;
+  renderer.render(1300);
+  draws = ctx.ops.filter(function (op) {
+    return op.op === 'drawImage' && op.args[3] === 240 && op.args[4] === 120;
+  });
+  assert.strictEqual(draws.length, 1);
+  assert.notStrictEqual(draws[0].args[2], 120, 'hit frame expires back to swim');
+});
+
+test('solved sharks play hit then defeat sprite frames', function () {
+  const { renderer, ctx } = makeRenderer({
+    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    Image: makeFakeImage(false)
+  });
+  renderer.resize(800, 600, 1);
+  renderer.setPreviewSnapshot({
+    status: 'running', lives: 3, score: 0, streak: 0,
+    sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
+               typedAnswers: [], lane: 0, progress: 0.3 }],
+    finished: []
+  });
+  renderer.render(0);
+  renderer.handleEvent({ type: 'shark-solved', sharkId: 1, alpha: 'AB',
+                         totalSolutions: 1, answers: ['AB'] }, 1000);
+  renderer.setPreviewSnapshot({ status: 'running', lives: 3, score: 10, streak: 1,
+                                sharks: [], finished: [] });
+
+  ctx.ops.length = 0;
+  renderer.render(1000);
+  let draws = ctx.ops.filter(function (op) {
+    return op.op === 'drawImage' && op.args[3] === 240 && op.args[4] === 120;
+  });
+  assert.strictEqual(draws.length, 1);
+  assert.strictEqual(draws[0].args[2], 120, 'starts with the hit frame');
+
+  ctx.ops.length = 0;
+  renderer.render(1300);
+  draws = ctx.ops.filter(function (op) {
+    return op.op === 'drawImage' && op.args[3] === 240 && op.args[4] === 120;
+  });
+  assert.strictEqual(draws.length, 1);
+  assert.strictEqual(draws[0].args[2], 240, 'finishes with the last defeat frame');
+});
+
+test('missed sharks use the open-jaw sprite frame for the swallow', function () {
+  const { renderer, ctx } = makeRenderer({
+    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    Image: makeFakeImage(false)
+  });
+  renderer.resize(800, 600, 1);
+  renderer.setPreviewSnapshot({
+    status: 'running', lives: 3, score: 0, streak: 0,
+    sharks: [{ id: 1, alpha: 'EOPRST', answers: ['A', 'B', 'C', 'D', 'E'],
+               remaining: ['A', 'B', 'C', 'D', 'E'], typedAnswers: [],
+               lane: 1, progress: 0.4 }],
+    finished: []
+  });
+  renderer.render(0);
+  renderer.handleEvent({ type: 'shark-missed', sharkId: 1, alpha: 'EOPRST',
+                         totalSolutions: 5, answers: ['A', 'B', 'C', 'D', 'E'] }, 1000);
+  renderer.setPreviewSnapshot({ status: 'running', lives: 2, score: 0, streak: 0,
+                                sharks: [], finished: [] });
+
+  ctx.ops.length = 0;
+  renderer.render(1100);
+  const draws = ctx.ops.filter(function (op) {
+    return op.op === 'drawImage' && op.args[3] === 240 && op.args[4] === 120;
+  });
+  assert.strictEqual(draws.length, 1);
+  assert.strictEqual(draws[0].args[2], 1560,
+                     'crimson swallow frame uses row 13 of the tier sheet');
+});
+
+test('HUD draws one life icon per remaining life and falls back to text', function () {
+  const { renderer, ctx } = makeRenderer({
+    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    Image: makeFakeImage(false)
+  });
+  renderer.resize(800, 600, 1);
+  function countLifeIcons() {
+    return ctx.ops.filter(function (op) {
+      return op.op === 'drawImage' && op.args[3] === 48 && op.args[4] === 36;
+    }).length;
+  }
+
+  renderer.setPreviewSnapshot({ status: 'running', lives: 3, score: 10, streak: 1,
+                                sharks: [], finished: [] });
+  renderer.render(100);
+  assert.strictEqual(countLifeIcons(), 3);
+  assert.strictEqual(texts(ctx).includes('LIVES 3'), false);
+  const scoreText = ctx.ops.find(function (op) {
+    return op.op === 'text' && op.text === 'SCORE 10';
+  });
+  const streakText = ctx.ops.find(function (op) {
+    return op.op === 'text' && op.text === 'STREAK 1';
+  });
+  assert.strictEqual(scoreText.x, 440, 'score is shifted right for extra life room');
+  assert.strictEqual(streakText.x, 800, 'streak is shifted right for extra life room');
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'running', lives: 4, score: 20, streak: 1,
+                                sharks: [], finished: [] });
+  renderer.render(150);
+  assert.strictEqual(countLifeIcons(), 4, 'an extra life adds another icon');
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'running', lives: 10, score: 40000, streak: 5,
+                                sharks: [], finished: [] });
+  renderer.render(175);
+  assert.strictEqual(countLifeIcons(), 10, 'many extra lives still render icons');
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'running', lives: 1, score: 10, streak: 1,
+                                sharks: [], finished: [] });
+  renderer.render(200);
+  assert.strictEqual(countLifeIcons(), 1);
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'running', lives: 0, score: 10, streak: 1,
+                                sharks: [], finished: [] });
+  renderer.render(300);
+  assert.strictEqual(countLifeIcons(), 0);
+  assert.ok(texts(ctx).includes('SCORE 10'));
+
+  const fallback = makeRenderer();
+  fallback.renderer.resize(800, 600, 1);
+  fallback.renderer.setPreviewSnapshot({ status: 'running', lives: 2, score: 0, streak: 0,
+                                         sharks: [], finished: [] });
+  fallback.renderer.render(100);
+  assert.ok(texts(fallback.ctx).includes('LIVES 2'));
+});
+
+test('sprite drawing respects the manifest pivot', function () {
+  const { renderer, ctx } = makeRenderer({
+    assetManifest: ENABLED_MANIFEST,
+    Image: makeFakeImage(false)
+  });
+  const entry = {
+    frames: { cols: 1, rows: 1, width: 100, height: 50 },
+    pivot: { x: 0.25, y: 0.5 }
+  };
+  renderer._drawSpriteFrame(ctx, {}, entry, 0, 10, 20);
+  const draw = ctx.ops.find(function (op) { return op.op === 'drawImage'; });
+  assert.strictEqual(draw.args[5], -25);
+  assert.strictEqual(draw.args[6], -25);
 });
 
 test('pause, game-over, and ended states draw their overlays', function () {
