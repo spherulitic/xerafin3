@@ -231,7 +231,9 @@ test('starts a wave, spawns sharks, accepts solutions, and reaches quiz complete
       const twoWords = snapshot.sharks[0].answers.slice();
 
       submitWord(w, 'ZZZZZZ');
-      assert.strictEqual(box.classList.contains('flashWrong'), true);
+      assert.strictEqual(box.classList.contains('flashTypo'), true);
+      assert.strictEqual(box.classList.contains('flashWrong'), false,
+                         'letters with no matching alphagram use the typo flash');
       assert.strictEqual(server.submitCalls.length, 0);
 
       submitWord(w, twoWords[0]);
@@ -271,6 +273,53 @@ test('starts a wave, spawns sharks, accepts solutions, and reaches quiz complete
       assert.strictEqual(w.document.getElementById('rightButton').disabled, false);
       assert.strictEqual(w.document.querySelectorAll('#invSolvedDiv .invAlphaDiv').length, 2,
                          'completed review stays visible after the game');
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
+test('answer flashes distinguish correct, wrong answers, typos, and duplicates',
+  async function () {
+    const harness = makeSessionWindow({ questions: [questionPayload('ABCDEG', 2)] });
+    const w = harness.w;
+    const game = harness.game;
+    const server = harness.server;
+    try {
+      await start(harness);
+      game.onFrame(0, 1000);
+      const box = w.document.getElementById('answerBox');
+      const shark = game.getRenderSnapshot().sharks[0];
+      assert.strictEqual(shark.alpha, 'ABCDEG');
+      const acceptedWord = shark.answers[0];
+      const wrongAnswer = 'GABCDE';
+      assert.ok(shark.answers.indexOf(wrongAnswer) === -1);
+
+      submitWord(w, acceptedWord);
+      await drain();
+      assert.strictEqual(box.classList.contains('flashCorrect'), true);
+      assert.strictEqual(box.classList.contains('flashWrong'), false);
+      assert.strictEqual(box.classList.contains('flashTypo'), false);
+
+      submitWord(w, wrongAnswer);
+      assert.strictEqual(box.classList.contains('flashWrong'), true,
+                         'a word matching a shark alphagram but not a solution is wrong');
+      assert.strictEqual(box.classList.contains('flashTypo'), false);
+      assert.strictEqual(box.classList.contains('flashCorrect'), false);
+      assert.strictEqual(w.document.getElementById('invWordsWrongABCDEG').textContent,
+                         ' ' + wrongAnswer);
+      assert.strictEqual(w.document.getElementById('invAlphaDivABCDEG').parentNode.id,
+                         'invCurDiv');
+      assert.strictEqual(server.submitCalls.length, 0);
+
+      submitWord(w, 'ZZZZZZ');
+      assert.strictEqual(box.classList.contains('flashTypo'), true,
+                         'letters with no matching alphagram use the typo flash');
+      assert.strictEqual(box.classList.contains('flashWrong'), false);
+
+      submitWord(w, acceptedWord);
+      assert.strictEqual(box.classList.contains('flashDuplicate'), true);
+      assert.strictEqual(box.classList.contains('flashTypo'), false);
     } finally {
       game.destroy();
       w.close();

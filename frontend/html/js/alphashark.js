@@ -657,8 +657,11 @@ Alphashark.prototype = {
     else if (result.reason === 'duplicate') {
       this._flashAnswerBox('flashDuplicate');
     }
-    else if (result.reason === 'invalid') {
+    else if (result.reason === 'wrong-answer') {
       this._flashAnswerBox('flashWrong');
+    }
+    else if (result.reason === 'invalid') {
+      this._flashAnswerBox('flashTypo');
     }
     this._focusAnswerBox();
   },

@@ -141,6 +141,21 @@ AnswerArea.prototype = {
      }
      },  // end setupWord
 
+  recordWrongAnswer: function(question, answer) {
+    if (!question || !question.alpha || !answer) { return; }
+    var alpha = question.alpha;
+    var wrong = document.getElementById('invWordsWrong' + alpha);
+    var alphaDiv = document.getElementById('invAlphaDiv' + alpha);
+    if (!wrong || !alphaDiv) { return; }
+    $(wrong).append(" " + answer);
+    $(wrong).css('visibility','visible');
+    if (question.unanswered && question.unanswered.length > 0) {
+      $('#invCurDiv').prepend($(alphaDiv));
+    }
+    var par = $(alphaDiv).parent().attr("id");
+    this.showTab(par);
+  },
+
   submitAnswer: function() {
 
   var answer = $('#answerBox').val().toUpperCase().trim();
@@ -152,18 +167,10 @@ AnswerArea.prototype = {
     // attempted to answer a real question
     this.lastAnswered = questionAnswered;
     var result = questionAnswered.submitAnswer(answer);
-    // DOM ids key on the question, not on what was typed
-    var alpha = questionAnswered.alpha;
     switch(result) {
       case 0: // wrong answer
         $('#answerBox').toggleClass('flashWrong',200).delay(100).toggleClass('flashWrong',200);
-        $(document.getElementById('invWordsWrong'+alpha)).append(" "+answer);
-         $(document.getElementById('invWordsWrong'+alpha)).css('visibility','visible');
-        if (questionAnswered.unanswered.length > 0) {
-           $('#invCurDiv').prepend($(document.getElementById('invAlphaDiv'+alpha)));
-        }
-        var par = $(document.getElementById('invAlphaDiv'+alpha)).parent().attr("id");
-        this.showTab(par);
+        this.recordWrongAnswer(questionAnswered, answer);
         status = "wrong";
       break;
       case 1: // correct answer

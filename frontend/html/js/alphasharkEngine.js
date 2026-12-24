@@ -27,6 +27,10 @@ function alphasharkAnswerSet(answers) {
   return result;
 }
 
+function alphasharkAlphaOf(word) {
+  return word.split('').sort().join('');
+}
+
 function alphasharkAnswersMatchAlpha(alpha, answers) {
   for (var i = 0; i < answers.length; i++) {
     var sorted = answers[i].split('').sort().join('');
@@ -218,8 +222,27 @@ AlphasharkEngine.prototype = {
         }
       }
       var reason = duplicate ? 'duplicate' : 'invalid';
-      this._events.push({ type: 'word-rejected', word: word, reason: reason });
-      return { accepted: false, reason: reason, word: word };
+      var matchedShark = null;
+      if (!duplicate) {
+        var wordAlpha = alphasharkAlphaOf(word);
+        for (var k = 0; k < this.sharks.length; k++) {
+          if (this.sharks[k].alpha === wordAlpha) {
+            matchedShark = this.sharks[k];
+            reason = 'wrong-answer';
+            break;
+          }
+        }
+      }
+      var rejectedEvent = { type: 'word-rejected', word: word, reason: reason };
+      var rejectedResult = { accepted: false, reason: reason, word: word };
+      if (matchedShark) {
+        rejectedEvent.sharkId = matchedShark.id;
+        rejectedEvent.alpha = matchedShark.alpha;
+        rejectedResult.sharkId = matchedShark.id;
+        rejectedResult.alpha = matchedShark.alpha;
+      }
+      this._events.push(rejectedEvent);
+      return rejectedResult;
     }
 
     var answerIndex = target.remaining.indexOf(word);

@@ -236,6 +236,16 @@ AlphasharkStudyAdapter.prototype = {
         this._acceptWord(entry, result);
       }
     }
+    else if (result.reason === 'wrong-answer') {
+      var wrongEntry = this.entries[result.sharkId];
+      if (wrongEntry && wrongEntry.state === 'active' && wrongEntry.question) {
+        wrongEntry.question.wrongGuess = true;
+        if (this.answerArea &&
+            typeof this.answerArea.recordWrongAnswer === 'function') {
+          this.answerArea.recordWrongAnswer(wrongEntry.question, result.word);
+        }
+      }
+    }
     this._checkExhausted();
     this._notify();
     return { result: result, events: events };

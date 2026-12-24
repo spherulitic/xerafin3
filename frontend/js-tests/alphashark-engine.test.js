@@ -123,6 +123,46 @@ test('a shark requires every solution and reports partial and duplicate words', 
   assert.deepStrictEqual(engine.drainEvents(), []);
 });
 
+test('a matching alphagram that is not a solution is reported as a wrong answer', function () {
+  const engine = new AlphasharkEngine();
+  engine.start();
+  engine.spawnShark({
+    questionId: 'q1',
+    alpha: 'EOPRST',
+    answers: ['POSTER', 'PRESTO'],
+    lane: 0,
+    travelMs: 10000
+  });
+  engine.drainEvents();
+
+  const result = engine.submitWord('STOPER');
+  assert.deepStrictEqual(result, {
+    accepted: false,
+    reason: 'wrong-answer',
+    word: 'STOPER',
+    sharkId: 1,
+    alpha: 'EOPRST'
+  });
+  assert.deepStrictEqual(engine.drainEvents(), [{
+    type: 'word-rejected',
+    word: 'STOPER',
+    reason: 'wrong-answer',
+    sharkId: 1,
+    alpha: 'EOPRST'
+  }]);
+
+  const snapshot = engine.getSnapshot();
+  assert.deepStrictEqual(snapshot.sharks[0].remaining, ['POSTER', 'PRESTO']);
+  assert.deepStrictEqual(snapshot.sharks[0].typedAnswers, []);
+  assert.strictEqual(snapshot.score, 0);
+
+  assert.deepStrictEqual(engine.submitWord('NOPE'), {
+    accepted: false,
+    reason: 'invalid',
+    word: 'NOPE'
+  });
+});
+
 test('a typed solution targets the shark whose remaining answers contain it', function () {
   const engine = new AlphasharkEngine();
   engine.start();
