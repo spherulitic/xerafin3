@@ -237,6 +237,18 @@ test('accepted words update Current, invalid/duplicate guesses stay untouched, a
       assert.strictEqual(duplicate.result.accepted, false);
       assert.strictEqual(duplicate.result.reason, 'duplicate');
       assert.strictEqual(question.wrongGuess, false);
+      assert.strictEqual(w.document.getElementById('invWordsWrongEOPRST').textContent, '',
+                         'typos and duplicates are not captured as wrong answers');
+
+      const wrong = adapter.submitWord('STOPER');
+      await drain();
+      assert.strictEqual(wrong.result.accepted, false);
+      assert.strictEqual(wrong.result.reason, 'wrong-answer');
+      assert.strictEqual(question.wrongGuess, true);
+      assert.strictEqual(w.document.getElementById('invWordsWrongEOPRST').textContent,
+                         ' STOPER');
+      assert.strictEqual(w.document.getElementById('invAlphaDivEOPRST').parentNode.id,
+                         'invCurDiv');
       assert.deepStrictEqual(Array.from(question.unanswered), ['PRESTO']);
       assert.strictEqual(question.submitted, false);
       assert.strictEqual(server.submitCalls.length, 0);
