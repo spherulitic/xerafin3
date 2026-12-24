@@ -382,7 +382,7 @@ chatQueueLoop:
 }
 
 function submitChat(message) {
-   d = { chatText: message, chatTime: new Date().getTime() };
+   d = { chatText: message };
    fetchWithAuth("submitChat", {method:"POST", body:JSON.stringify(d)})
    .then(response => { if(!response.ok) {throw new Error(`HTTP ${response.status}`);}
                        return response.json(); })

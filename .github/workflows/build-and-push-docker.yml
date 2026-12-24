@@ -299,6 +299,7 @@ jobs:
       cancel-in-progress: false
     timeout-minutes: 60
     env:
+      CHAT_INTERNAL_TOKEN: ${{ secrets.CHAT_INTERNAL_TOKEN }}
       CHAT_MYSQL_PWD: ${{ secrets.CHAT_MYSQL_PWD }}
       CHAT_MYSQL_USER: ${{ vars.CHAT_MYSQL_USER }}
       CHAT_MYSQL_DB: ${{ vars.CHAT_MYSQL_DB }}
@@ -336,10 +337,12 @@ jobs:
             echo "MYSQL_USER=${CHAT_MYSQL_USER}"
             echo "MYSQL_DB=${CHAT_MYSQL_DB}"
             echo "MYSQL_PWD=${CHAT_MYSQL_PWD}"
+            echo "CHAT_INTERNAL_TOKEN=${CHAT_INTERNAL_TOKEN}"
           } > generated_envs/chat.env
           {
             echo "CRON_KUSER=${CRON_KUSER}"
             echo "CRON_KPASS=${CRON_KPASS}"
+            echo "CHAT_INTERNAL_TOKEN=${CHAT_INTERNAL_TOKEN}"
           } > generated_envs/cron.env
           {
             echo "KEYCLOAK_USER=${KEYCLOAK_USER}"
@@ -368,11 +371,13 @@ jobs:
             echo "MYSQL_USER=${QUIZ_MYSQL_USER}"
             echo "MYSQL_DB=${QUIZ_MYSQL_DB}"
             echo "MYSQL_PWD=${QUIZ_MYSQL_PWD}"
+            echo "CHAT_INTERNAL_TOKEN=${CHAT_INTERNAL_TOKEN}"
           } > generated_envs/quiz.env
           {
             echo "MYSQL_USER=${SLOTH_MYSQL_USER}"
             echo "MYSQL_DB=${SLOTH_MYSQL_DB}"
             echo "MYSQL_PWD=${SLOTH_MYSQL_PWD}"
+            echo "CHAT_INTERNAL_TOKEN=${CHAT_INTERNAL_TOKEN}"
           } > generated_envs/sloth.env
           {
             echo "MYSQL_USER=${STATS_MYSQL_USER}"

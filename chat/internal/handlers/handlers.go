@@ -3,6 +3,9 @@
 package handlers
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,9 +20,17 @@ import (
 	"github.com/xerafin/chat/internal/spool"
 )
 
+// ChatStore is the subset of the chat database used by the handlers.
+type ChatStore interface {
+	GetChatsAfter(sinceMs int64) ([]db.Chat, error)
+	InsertChat(c db.Chat) error
+	GetAndDeleteMilestoneChats(milestoneType, milestoneOf string) ([]db.Chat, error)
+}
+
 // Handler holds injected dependencies for all route handlers
 type Handler struct {
-	db *db.DB
+	db            ChatStore
+	internalToken string
 }
 
 // Login-service calls are package-level hooks so tests can inject fakes.
@@ -27,7 +38,27 @@ type Handler struct {
 var (
 	fetchUserInfoFn      = fetchUserInfo
 	fetchLoggedInUsersFn = fetchLoggedInUsers
+	appendToUsersFn      = spool.AppendToUsers
+	nowFn                = time.Now
 )
+
+// systemAccounts maps the internal account enum to its fixed chat user id.
+var systemAccounts = map[string]string{
+	"xerafin":    "0",
+	"sloth":      "1",
+	"invaders":   "2",
+	"alphashark": "3",
+}
+
+// reservedChatFields are body fields that only the user identity contract may
+// supply. They are rejected on /submitChat when present at all.
+var reservedChatFields = []string{
+	"userid",
+	"chatTime",
+	"milestoneType",
+	"milestoneOf",
+	"expire",
+}
 
 // ChatMessage is the outbound representation of a chat row
 type ChatMessage struct {
@@ -47,8 +78,8 @@ type UserInfo struct {
 }
 
 // NewMux constructs the HTTP mux with all routes registered
-func NewMux(database *db.DB, authMiddleware *auth.Middleware) http.Handler {
-	h := &Handler{db: database}
+func NewMux(database ChatStore, authMiddleware *auth.Middleware, internalToken string) http.Handler {
+	h := &Handler{db: database, internalToken: internalToken}
 
 	mux := http.NewServeMux()
 
@@ -57,6 +88,7 @@ func NewMux(database *db.DB, authMiddleware *auth.Middleware) http.Handler {
 	mux.HandleFunc("/getChatsInit", h.getChatsInit)
 	mux.HandleFunc("/getChats", h.getChats)
 	mux.HandleFunc("/submitChat", h.submitChat)
+	mux.HandleFunc("/submitSystemChat", h.submitSystemChat)
 
 	// Wrap the entire mux with auth middleware
 	// /health is declared as a public route — no token required
@@ -220,51 +252,168 @@ func validateChatText(text string) error {
 	return nil
 }
 
-// submitChat writes a new chat to the database and spools it to all active users
+// submitChat writes a new user chat row. The author is the JWT subject and the
+// timestamp is server time; client-supplied identity, timestamp, and milestone
+// fields are rejected.
 func (h *Handler) submitChat(w http.ResponseWriter, r *http.Request) {
 	uuid := r.Context().Value(auth.ContextKeyUUID).(string)
 	headers := r.Context().Value(auth.ContextKeyHeaders).(map[string]string)
 
-	var params struct {
-		UserID        string  `json:"userid"`
-		ChatText      string  `json:"chatText"`
-		ChatTime      *int64  `json:"chatTime"`
-		Expire        bool    `json:"expire"`
-		MilestoneType *string `json:"milestoneType"`
-		MilestoneOf   *string `json:"milestoneOf"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
+	var raw map[string]json.RawMessage
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
 
-	if err := validateChatText(params.ChatText); err != nil {
+	for _, field := range reservedChatFields {
+		if _, present := raw[field]; present {
+			slog.Warn("submitChat rejected reserved field",
+				"userid", uuid, "user_agent", r.UserAgent(), "field", field)
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "reserved field not allowed: " + field,
+			})
+			return
+		}
+	}
+
+	var chatText string
+	if rawText, ok := raw["chatText"]; ok {
+		if err := json.Unmarshal(rawText, &chatText); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid chatText"})
+			return
+		}
+	}
+
+	if err := validateChatText(chatText); err != nil {
 		slog.Warn("submitChat rejected markup", "userid", uuid)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 
-	// Default userid to the authenticated user if not overridden
-	userID := uuid
-	if params.UserID != "" {
-		userID = params.UserID
+	chat := db.Chat{
+		UserID:    uuid,
+		TimeStamp: nowFn().UnixMilli(),
+		Message:   chatText,
+	}
+	spoolLines, status, errMsg := h.publishChat(chat, false, headers)
+	if status != http.StatusOK {
+		writeJSON(w, status, map[string]string{"error": errMsg})
+		return
 	}
 
-	// Default chatTime to now in milliseconds
-	chatTime := time.Now().UnixMilli()
-	if params.ChatTime != nil {
-		chatTime = *params.ChatTime
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": "success",
+		"msg":    spoolLines,
+	})
+}
+
+// systemMilestone identifies the milestone rows a system chat revises.
+type systemMilestone struct {
+	Type string `json:"type"`
+	Of   string `json:"of"`
+}
+
+// systemChatRequest is the internal /submitSystemChat contract.
+type systemChatRequest struct {
+	Account   string           `json:"account"`
+	ChatText  string           `json:"chatText"`
+	Milestone *systemMilestone `json:"milestone"`
+	Expire    bool             `json:"expire"`
+}
+
+// tokensEqual compares two tokens in constant time even when their lengths
+// differ, by hashing both to a fixed-size digest first.
+func tokensEqual(want, got string) bool {
+	wantHash := sha256.Sum256([]byte(want))
+	gotHash := sha256.Sum256([]byte(got))
+	return subtle.ConstantTimeCompare(wantHash[:], gotHash[:]) == 1
+}
+
+// submitSystemChat lets internal services post as a fixed system account.
+// It is not exposed through nginx and requires X-Internal-Token.
+func (h *Handler) submitSystemChat(w http.ResponseWriter, r *http.Request) {
+	uuid := r.Context().Value(auth.ContextKeyUUID).(string)
+	headers := r.Context().Value(auth.ContextKeyHeaders).(map[string]string)
+
+	if h.internalToken == "" {
+		slog.Error("submitSystemChat rejected: CHAT_INTERNAL_TOKEN not configured")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "system chat not configured"})
+		return
+	}
+	if !tokensEqual(h.internalToken, r.Header.Get("X-Internal-Token")) {
+		slog.Warn("submitSystemChat rejected internal token",
+			"userid", uuid, "user_agent", r.UserAgent())
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
 	}
 
+	var params systemChatRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&params); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+
+	userID, ok := systemAccounts[params.Account]
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown account"})
+		return
+	}
+
+	if err := validateChatText(params.ChatText); err != nil {
+		slog.Warn("submitSystemChat rejected markup",
+			"userid", uuid, "account", params.Account)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	if params.Milestone != nil &&
+		(params.Milestone.Type == "" || params.Milestone.Of == "") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "milestone requires type and of",
+		})
+		return
+	}
+	if params.Expire && params.Milestone == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "expire requires milestone",
+		})
+		return
+	}
+
+	chat := db.Chat{
+		UserID:    userID,
+		TimeStamp: nowFn().UnixMilli(),
+		Message:   params.ChatText,
+	}
+	if params.Milestone != nil {
+		chat.MilestoneType = sql.NullString{String: params.Milestone.Type, Valid: true}
+		chat.MilestoneOf = sql.NullString{String: params.Milestone.Of, Valid: true}
+	}
+
+	spoolLines, status, errMsg := h.publishChat(chat, params.Expire, headers)
+	if status != http.StatusOK {
+		writeJSON(w, status, map[string]string{"error": errMsg})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": "success",
+		"msg":    spoolLines,
+	})
+}
+
+// publishChat deletes expired milestone rows when requested, inserts the new
+// row, and broadcasts the resulting spool lines to logged-in users.
+func (h *Handler) publishChat(chat db.Chat, expire bool, headers map[string]string) ([]string, int, string) {
 	var spoolLines []string
 
-	// If expire is set, delete milestone chats and generate expiry spool signals
-	if params.Expire && params.MilestoneType != nil && params.MilestoneOf != nil {
-		deleted, err := h.db.GetAndDeleteMilestoneChats(*params.MilestoneType, *params.MilestoneOf)
+	if expire && chat.MilestoneType.Valid && chat.MilestoneOf.Valid {
+		deleted, err := h.db.GetAndDeleteMilestoneChats(chat.MilestoneType.String, chat.MilestoneOf.String)
 		if err != nil {
 			slog.Error("GetAndDeleteMilestoneChats failed", "err", err)
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
-			return
+			return nil, http.StatusInternalServerError, "database error"
 		}
 		// Expiry signal format: "0,<timestamp>," — empty message signals deletion
 		for _, row := range deleted {
@@ -272,45 +421,24 @@ func (h *Handler) submitChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Insert the new chat row
-	chat := db.Chat{
-		UserID:    userID,
-		TimeStamp: chatTime,
-		Message:   params.ChatText,
-	}
-	if params.MilestoneType != nil {
-		chat.MilestoneType.String = *params.MilestoneType
-		chat.MilestoneType.Valid = true
-	}
-	if params.MilestoneOf != nil {
-		chat.MilestoneOf.String = *params.MilestoneOf
-		chat.MilestoneOf.Valid = true
-	}
-
 	if err := h.db.InsertChat(chat); err != nil {
 		slog.Error("InsertChat failed", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
-		return
+		return nil, http.StatusInternalServerError, "database error"
 	}
 
-	// Append the new chat line to the spool
-	spoolLines = append(spoolLines, fmt.Sprintf("%s,%d,%s", userID, chatTime, params.ChatText))
+	spoolLines = append(spoolLines, fmt.Sprintf("%s,%d,%s", chat.UserID, chat.TimeStamp, chat.Message))
 
-	// Fetch all currently logged-in users to spool the message to them
 	loggedInUsers, err := fetchLoggedInUsersFn("http://login:5000/getLoggedInUsers", headers)
 	if err != nil {
 		slog.Warn("failed to fetch logged in users", "err", err)
 		// Non-fatal — we still return success
 	} else {
-		if err := spool.AppendToUsers(loggedInUsers, spoolLines); err != nil {
+		if err := appendToUsersFn(loggedInUsers, spoolLines); err != nil {
 			slog.Error("AppendToUsers failed", "err", err)
 		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "success",
-		"msg":    spoolLines,
-	})
+	return spoolLines, http.StatusOK, ""
 }
 
 // ── Internal helpers ──────────────────────────────────────────────────────────

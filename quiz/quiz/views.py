@@ -962,13 +962,20 @@ def newQuiz():
 
 
 def submitMilestoneChat(milestone):
-  url = 'http://chat:5000/submitChat'
-  data = {'userid': "0",
-          'milestoneType': 'user questions',
-          'milestoneOf': g.uuid,
+  url = 'http://chat:5000/submitSystemChat'
+  internal_token = os.environ.get('CHAT_INTERNAL_TOKEN')
+  if not internal_token:
+    app.logger.error("Milestone chat failed: CHAT_INTERNAL_TOKEN not configured")
+    return
+  data = {'account': 'xerafin',
+          'milestone': {
+            'type': 'user questions',
+            'of': g.uuid
+          },
           'chatText': f'{g.name} has completed {milestone} questions today.',
           'expire': True}
-  xu.check401(requests.post(url, headers=g.headers, json=data))
+  headers = {**g.headers, 'X-Internal-Token': internal_token}
+  xu.check401(requests.post(url, headers=headers, json=data))
 
 def mark_correct (alpha, quizid) :
 
