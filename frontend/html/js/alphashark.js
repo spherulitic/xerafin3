@@ -426,7 +426,11 @@ Alphashark.prototype = {
           self._enterError('Could not load quiz questions. Press Enter to retry.');
           return;
         }
-        var scheduler = new AlphasharkScheduler({ engine: engine, adapter: adapter });
+        var schedulerOptions = { engine: engine, adapter: adapter };
+        if (typeof getAlphasharkSchedulerConfig === 'function') {
+          schedulerOptions.config = getAlphasharkSchedulerConfig();
+        }
+        var scheduler = new AlphasharkScheduler(schedulerOptions);
         self.scheduler = scheduler;
         return Promise.resolve(scheduler.beginNextWave()).then(function (loaded) {
           if (!self._isCurrent(token)) { return; }

@@ -1084,6 +1084,10 @@ color:rgba(213,213,200,1);box-shadow:0px 0px 3px #444,0px 0px 3px #444;vertical-
 .prefInput {background:rgba(124,168,48,1);font-family: 'Montserrat', sans-serif;color:#000;font-weight:bold;
 	margin-left:0.5em;margin-right:0.5em;border:1px solid black;
 	-webkit-border-radius: 4px;-moz-border-radius: 4px;border-radius: 4px;text-align:center;}
+.prefAlphasharkPrefLabel {font-weight:bold;margin-bottom:4px;}
+.prefAlphasharkSlider {display:flex;align-items:center;justify-content:center;gap:10px;}
+.prefAlphasharkSlider input[type=range] {width:60%;max-width:260px;accent-color:rgba(124,168,48,1);}
+.prefAlphasharkEnd {min-width:3.5em;font-size:0.9em;}
 .prefTable {width:70%;margin:auto;margin-top:10px;margin-bottom:5px;text-align:center;font-size:1.1em!important;border:1px solid #222;}
 .prefTable tr td:nth-child(odd),.prefTable tr th:nth-child(odd){width:15%;text-align:center!important;}
 .prefTable tr td:nth-child(even),.prefTable tr th:nth-child(even){width:35%;text-align:center!important;}
