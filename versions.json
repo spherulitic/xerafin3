@@ -2,7 +2,7 @@
   "chat": "1.1.11",
   "keycloak": "1.0.1",
   "cron": "1.0.12",
-  "frontend": "1.0.65",
+  "frontend": "1.0.66",
   "lexicon": "1.0.20",
   "lexicon-loader": "1.0.7",
   "login": "1.0.26",
