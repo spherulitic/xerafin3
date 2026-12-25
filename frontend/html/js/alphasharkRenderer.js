@@ -710,10 +710,11 @@
         var gap = fontLogical * 0.45;
         var badgePad = countFontLogical * 0.35;
         var countText = remainingCount + '/' + total;
+        var labelAlpha = shark.displayAlpha || shark.alpha;
 
         ctx.save();
         ctx.font = labelFont(fontLogical);
-        var alphaWidth = ctx.measureText(shark.alpha).width;
+        var alphaWidth = ctx.measureText(labelAlpha).width;
         ctx.font = labelFont(countFontLogical);
         var countWidth = ctx.measureText(countText).width;
         var contentWidth = alphaWidth + gap + countWidth + badgePad * 2;
@@ -737,7 +738,7 @@
         else {
           this._drawSharkBody(ctx, placed.x, placed.y, style, now, shark.id || i);
         }
-        this._drawSharkLabel(ctx, placed, shark.alpha, countText, style,
+        this._drawSharkLabel(ctx, placed, labelAlpha, countText, style,
                              alphaWidth, countWidth, gap, badgePad, fontLogical,
                              countFontLogical);
         ctx.restore();

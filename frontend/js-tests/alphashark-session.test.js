@@ -279,6 +279,31 @@ test('starts a wave, spawns sharks, accepts solutions, and reaches quiz complete
     }
   });
 
+test('the session renders sharks with the user selected alphagram ordering',
+  async function () {
+    const harness = makeSessionWindow({ questions: [questionPayload('ABCDEG', 1)] });
+    const w = harness.w;
+    const game = harness.game;
+    try {
+      w.localStorage.gAlphaSortInput = '1';
+      await start(harness);
+      game.onFrame(0, 1000);
+      const shark = game.getRenderSnapshot().sharks[0];
+      assert.strictEqual(shark.alpha, 'ABCDEG');
+      assert.strictEqual(shark.displayAlpha, 'AEBCDG');
+
+      game.renderer.render(1000);
+      const drawn = game.renderer.ctx.ops
+        .filter(function (op) { return op.op === 'text'; })
+        .map(function (op) { return op.text; });
+      assert.ok(drawn.includes('AEBCDG'));
+      assert.strictEqual(drawn.includes('ABCDEG'), false);
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
 test('answer flashes distinguish correct, wrong answers, typos, and duplicates',
   async function () {
     const harness = makeSessionWindow({ questions: [questionPayload('ABCDEG', 2)] });

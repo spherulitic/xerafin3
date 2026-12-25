@@ -201,6 +201,32 @@ test('prefetches a small rolling locked buffer and refills after a spawn', async
   }
 });
 
+test('spawned sharks carry the user selected alphagram ordering', async function () {
+  const { w } = createWindow();
+  try {
+    const harness = makeHarness(w, {
+      prefetchSize: 1,
+      questions: [questionPayload('ABCDEG', ['ABCDEG'])]
+    });
+    w.localStorage.gAlphaSortInput = '1';
+    const adapter = harness.adapter;
+
+    await adapter.start();
+    await drain();
+    const spawned = adapter.spawnShark('ABCDEG', { lane: 0, travelMs: 10000 });
+    await drain();
+
+    assert.strictEqual(spawned.ok, true);
+    assert.strictEqual(spawned.question.alpha, 'ABCDEG');
+    assert.strictEqual(spawned.question.displayAlpha, 'AEBCDG');
+    const shark = harness.engine.getSnapshot().sharks[0];
+    assert.strictEqual(shark.alpha, 'ABCDEG');
+    assert.strictEqual(shark.displayAlpha, 'AEBCDG');
+  } finally {
+    w.close();
+  }
+});
+
 test('accepted words update Current, invalid/duplicate guesses stay untouched, and solving submits once',
   async function () {
     const { w } = createWindow();
