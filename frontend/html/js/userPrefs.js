@@ -218,6 +218,7 @@ function showUserPrefs(response, responseStatus) {
       ['a1b','li','active','prefAppearanceTab','a1','<a data-toggle="tab" href="#prefAppearanceDiv">Appearance</a>'],
       ['a1d','li','','prefLexiconTab','a1','<a data-toggle="tab" href="#prefLexiconDiv">Lexicons</a>'],
       ['a1e','li','','prefWordwallTab','a1','<a data-toggle="tab" href="#prefWordwallDiv">Wall of Words</a>'],
+      ['a1f','li','','prefAlphasharkTab','a1','<a data-toggle="tab" href="#prefAlphasharkDiv">Alphashark</a>'],
       ['a1c','li','','prefGameSettingTab','a1','<a data-toggle="tab" href="#prefOtherDiv">Other</a>'],
       ['a2','div','tab-content well well-sm pre-scrollable prefContent steelRowed','prefContent','a0',''],
       ['a2b','div','tab-pane fade in active','prefAppearanceDiv','a2',''],
@@ -258,12 +259,18 @@ function showUserPrefs(response, responseStatus) {
       ['a2e3','div','prefHead','prefWordwallScrambleHead','a2e','Scramble'],
       ['a2e4','div','prefWordwallScramble','prefWordwallScramble','a2e',''],
       ['a2e5','div','prefPar','prefWordwallResetWrap','a2e',''],
-      ['a2e5a','button','btn btn-default','prefWordwallReset','a2e5','Restore Defaults']
+      ['a2e5a','button','btn btn-default','prefWordwallReset','a2e5','Restore Defaults'],
+      ['a2f','div','tab-pane fade','prefAlphasharkDiv','a2',''],
+      ['a2f1','div','prefHead','prefAlphasharkHead','a2f','Alphashark'],
+      ['a2f2','div','prefAlphasharkPrefs','prefAlphasharkPrefs','a2f',''],
+      ['a2f3','div','prefPar','prefAlphasharkResetWrap','a2f',''],
+      ['a2f4','button','btn btn-default','prefAlphasharkReset','a2f3','Restore Defaults']
       //['a2d1c','div','prefHead','prefLexiconHead2','a2d1','Available Lexicons'],
       //['a2d1d','div','prefTable','prefLexiconAvail','a2d1','']
     ]);
     createLexiconEnabled(lexes);
     createWordwallPrefs();
+    createAlphasharkPrefs();
     if (typeof(localStorage.gSound)=='undefined'){
       isMobile()? localStorage.setItem('gSound', '1'):localStorage.setItem('gSound', '0')
     };
@@ -560,6 +567,114 @@ function saveWordwallPrefsUI() {
   var normalized = saveWordwallConfig(cfg);
   syncWordwallPrefsUI(normalized);
   applyWordwallPrefs();
+}
+
+function createAlphasharkPrefs(config) {
+  var cfg = config || getAlphasharkConfig();
+  var wrap = document.getElementById('prefAlphasharkPrefs');
+  if (!wrap) {return;}
+  var maxNotch = (typeof ALPHASHARK_PREF_MAX_NOTCH !== 'undefined')
+    ? ALPHASHARK_PREF_MAX_NOTCH : 6;
+  var defs = [
+    { key: 'swimSpeed', id: 'prefAlphasharkSwimSpeed',
+      label: 'Swim speed', low: 'Slower', high: 'Faster' },
+    { key: 'spawnSpeed', id: 'prefAlphasharkSpawnSpeed',
+      label: 'Spawn frequency', low: 'Slower', high: 'Faster' },
+    { key: 'workload', id: 'prefAlphasharkWorkload',
+      label: 'Sharks', low: 'Fewer', high: 'More' }
+  ];
+  wrap.innerHTML = '';
+  defs.forEach(function(def) {
+    var row = document.createElement('div');
+    row.className = 'prefPar prefAlphasharkPref';
+
+    var title = document.createElement('div');
+    title.className = 'prefAlphasharkPrefLabel';
+    title.textContent = def.label;
+    row.appendChild(title);
+
+    var control = document.createElement('div');
+    control.className = 'prefAlphasharkSlider';
+
+    var low = document.createElement('span');
+    low.className = 'prefAlphasharkEnd';
+    low.textContent = def.low;
+
+    var input = document.createElement('input');
+    input.type = 'range';
+    input.min = '0';
+    input.max = String(maxNotch);
+    input.step = '1';
+    input.id = def.id;
+    input.className = 'prefAlphasharkNotch';
+    input.setAttribute('data-pref', def.key);
+    input.setAttribute('aria-label', def.label);
+    input.setAttribute('list', def.id + 'Ticks');
+    input.value = String(cfg[def.key]);
+
+    var ticks = document.createElement('datalist');
+    ticks.id = def.id + 'Ticks';
+    for (var n = 0; n <= maxNotch; n++) {
+      var option = document.createElement('option');
+      option.value = String(n);
+      ticks.appendChild(option);
+    }
+
+    var high = document.createElement('span');
+    high.className = 'prefAlphasharkEnd';
+    high.textContent = def.high;
+
+    control.appendChild(low);
+    control.appendChild(input);
+    control.appendChild(high);
+    row.appendChild(control);
+    row.appendChild(ticks);
+    wrap.appendChild(row);
+
+    input.addEventListener('input', saveAlphasharkPrefsUI);
+    input.addEventListener('change', saveAlphasharkPrefsUI);
+  });
+
+  var note = document.createElement('div');
+  note.className = 'noselect';
+  note.style.cssText = 'font-size:0.85em;padding:2px 0 4px 0;';
+  note.textContent = 'Changes apply when you start your next Alphashark game.';
+  wrap.appendChild(note);
+
+  var resetButton = document.getElementById('prefAlphasharkReset');
+  if (resetButton) {
+    resetButton.onclick = function() {
+      saveAlphasharkConfig(defaultAlphasharkConfig());
+      createAlphasharkPrefs();
+    };
+  }
+}
+
+function readAlphasharkPrefsUI() {
+  var cfg = getAlphasharkConfig();
+  var inputs = document.querySelectorAll('#prefAlphasharkPrefs .prefAlphasharkNotch');
+  for (var i = 0; i < inputs.length; i++) {
+    var key = inputs[i].getAttribute('data-pref');
+    if (key && key !== 'v' && Object.prototype.hasOwnProperty.call(cfg, key)) {
+      cfg[key] = Number(inputs[i].value);
+    }
+  }
+  return cfg;
+}
+
+function syncAlphasharkPrefsUI(cfg) {
+  var inputs = document.querySelectorAll('#prefAlphasharkPrefs .prefAlphasharkNotch');
+  for (var i = 0; i < inputs.length; i++) {
+    var key = inputs[i].getAttribute('data-pref');
+    if (key && typeof cfg[key] !== 'undefined') {
+      inputs[i].value = String(cfg[key]);
+    }
+  }
+}
+
+function saveAlphasharkPrefsUI() {
+  var normalized = saveAlphasharkConfig(readAlphasharkPrefsUI());
+  syncAlphasharkPrefsUI(normalized);
 }
 
 function uploadProfileImage() {

@@ -32,6 +32,13 @@ AlphasharkScheduler.DEFAULT_CONFIG = {
   baseCrossingMs: 15000,
   msPerWorkUnit: 437.5,
 
+  // User preference multipliers (1 = default). Swim speed divides crossing
+  // time; spawn speed divides spawn interval/pauses; workload scales the
+  // concurrent workload caps.
+  swimSpeedFactor: 1,
+  spawnSpeedFactor: 1,
+  workloadFactor: 1,
+
   // Wave difficulty ramps by wave number (not by a wave timer).
   initialSpawnCount: 2,
   baseMinBoardWorkload: 18,
@@ -76,6 +83,10 @@ AlphasharkScheduler.mergeConfig = function (custom) {
         key === 'maxWaveSize') {
       if (value < 1) { value = defaults[key]; }
     }
+    else if (key === 'swimSpeedFactor' || key === 'spawnSpeedFactor' ||
+             key === 'workloadFactor') {
+      if (!(value > 0)) { value = defaults[key]; }
+    }
     else if (value < 0) {
       value = defaults[key];
     }
@@ -83,6 +94,12 @@ AlphasharkScheduler.mergeConfig = function (custom) {
   });
   return result;
 };
+
+function alphasharkSchedulerFactor(config, key) {
+  var value = Number(config && config[key]);
+  if (!isFinite(value) || value <= 0) { return 1; }
+  return value;
+}
 
 AlphasharkScheduler.workloadFor = function (solutionCount, wordLength, config) {
   config = config || AlphasharkScheduler.DEFAULT_CONFIG;
@@ -103,10 +120,10 @@ AlphasharkScheduler.crossingTimeFor = function (workload, speedMultiplier, confi
   if (!isFinite(work) || work < 0) { work = 0; }
   var speed = Number(speedMultiplier);
   if (!isFinite(speed) || speed <= 0) { speed = 1; }
-  return Math.max(1, Math.round(
-    Number(config.baseCrossingMs) +
-    work * Number(config.msPerWorkUnit) * speed
-  ));
+  var raw = Number(config.baseCrossingMs) +
+            work * Number(config.msPerWorkUnit) * speed;
+  var swimFactor = alphasharkSchedulerFactor(config, 'swimSpeedFactor');
+  return Math.max(1, Math.round(raw / swimFactor));
 };
 
 AlphasharkScheduler.waveSizeFor = function (waveNumber, config) {
@@ -122,25 +139,42 @@ AlphasharkScheduler.difficultyForWave = function (waveNumber, config) {
   config = config || AlphasharkScheduler.DEFAULT_CONFIG;
   var wave = Math.max(1, Math.floor(Number(waveNumber) || 1));
   var step = wave - 1;
-  var maxWorkload = Math.min(config.maxWorkload,
-                              config.baseMaxWorkload + step * config.maxWorkloadPerWave);
-  var minBoardWorkload = Math.min(
+  var spawnFactor = alphasharkSchedulerFactor(config, 'spawnSpeedFactor');
+  var workloadFactor = alphasharkSchedulerFactor(config, 'workloadFactor');
+  var rawMaxWorkload = Math.min(
+    config.maxWorkload,
+    config.baseMaxWorkload + step * config.maxWorkloadPerWave
+  );
+  var maxWorkload = Math.max(1, Math.round(rawMaxWorkload * workloadFactor));
+  var rawMinBoardWorkload = Math.min(
     config.maxMinBoardWorkload,
     config.baseMinBoardWorkload + step * config.minBoardWorkloadPerWave
   );
+  var minBoardWorkload = Math.max(
+    1, Math.round(rawMinBoardWorkload * workloadFactor));
   minBoardWorkload = Math.min(minBoardWorkload, maxWorkload);
   var preferredMaxSolutions = Math.min(
     config.maxPreferredSolutions,
     config.basePreferredSolutions + step * config.preferredSolutionsPerWave
   );
-  var targetWorkload = Math.min(
-    maxWorkload,
+  var rawTargetWorkload = Math.min(
+    rawMaxWorkload,
     config.baseTargetWorkload + step * config.targetWorkloadPerWave
   );
-  var spawnIntervalMs = Math.max(
+  var targetWorkload = Math.min(
+    maxWorkload,
+    Math.round(rawTargetWorkload * workloadFactor)
+  );
+  var rawSpawnIntervalMs = Math.max(
     config.minSpawnIntervalMs,
     config.baseSpawnIntervalMs - step * config.spawnIntervalReductionPerWave
   );
+  var spawnIntervalMs = Math.max(
+    250, Math.round(rawSpawnIntervalMs / spawnFactor));
+  var lowWorkloadPauseMs = Math.max(
+    250, Math.round(Number(config.lowWorkloadPauseMs) / spawnFactor));
+  var emptyBoardPauseMs = Math.max(
+    250, Math.round(Number(config.emptyBoardPauseMs) / spawnFactor));
   var speedMultiplier = Math.max(
     config.minSpeedMultiplier,
     config.speedMultiplierBase - step * config.speedMultiplierReductionPerWave
@@ -152,6 +186,8 @@ AlphasharkScheduler.difficultyForWave = function (waveNumber, config) {
     preferredMaxSolutions: Math.floor(preferredMaxSolutions),
     targetWorkload: targetWorkload,
     spawnIntervalMs: spawnIntervalMs,
+    lowWorkloadPauseMs: lowWorkloadPauseMs,
+    emptyBoardPauseMs: emptyBoardPauseMs,
     speedMultiplier: speedMultiplier
   };
 };
@@ -334,13 +370,13 @@ AlphasharkScheduler.prototype = {
     }
 
     if (this.waveQuestions.length > 0 && activeSharks.length === 0 &&
-        this.cooldownMs > this.config.emptyBoardPauseMs) {
-      this.cooldownMs = this.config.emptyBoardPauseMs;
+        this.cooldownMs > difficulty.emptyBoardPauseMs) {
+      this.cooldownMs = difficulty.emptyBoardPauseMs;
     }
     else if (this.waveQuestions.length > 0 && activeSharks.length > 0 &&
              activeWorkload < difficulty.minBoardWorkload &&
-             this.cooldownMs > this.config.lowWorkloadPauseMs) {
-      this.cooldownMs = this.config.lowWorkloadPauseMs;
+             this.cooldownMs > difficulty.lowWorkloadPauseMs) {
+      this.cooldownMs = difficulty.lowWorkloadPauseMs;
     }
     if (this.cooldownMs > 0) {
       result.reason = 'cooldown';

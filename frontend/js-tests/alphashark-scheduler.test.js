@@ -165,6 +165,59 @@ test('workload, crossing time, wave sizes, and difficulty curves use the agreed 
   assert.strictEqual(cfg.maxWaves, 25);
 });
 
+test('swim, spawn, and workload preference factors scale the scheduler curves', function () {
+  const cfg = AlphasharkScheduler.DEFAULT_CONFIG;
+  assert.strictEqual(cfg.swimSpeedFactor, 1);
+  assert.strictEqual(cfg.spawnSpeedFactor, 1);
+  assert.strictEqual(cfg.workloadFactor, 1);
+  assert.strictEqual(AlphasharkScheduler.mergeConfig({ swimSpeedFactor: 0 }).swimSpeedFactor, 1);
+
+  const slowSwim = Object.assign({}, cfg, { swimSpeedFactor: 0.6 });
+  const fastSwim = Object.assign({}, cfg, { swimSpeedFactor: 1.4 });
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, cfg), 18281);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, slowSwim), 30469);
+  assert.strictEqual(AlphasharkScheduler.crossingTimeFor(6, 1.25, fastSwim), 13058);
+
+  const slowSpawn = AlphasharkScheduler.difficultyForWave(
+    1, Object.assign({}, cfg, { spawnSpeedFactor: 0.6 }));
+  assert.strictEqual(slowSpawn.spawnIntervalMs, 16667);
+  assert.strictEqual(slowSpawn.lowWorkloadPauseMs, 11667);
+  assert.strictEqual(slowSpawn.emptyBoardPauseMs, 1667);
+  const fastSpawn = AlphasharkScheduler.difficultyForWave(
+    1, Object.assign({}, cfg, { spawnSpeedFactor: 1.4 }));
+  assert.strictEqual(fastSpawn.spawnIntervalMs, 7143);
+  assert.strictEqual(fastSpawn.lowWorkloadPauseMs, 5000);
+  assert.strictEqual(fastSpawn.emptyBoardPauseMs, 714);
+
+  const lowWork = AlphasharkScheduler.difficultyForWave(
+    1, Object.assign({}, cfg, { workloadFactor: 0.6 }));
+  assert.strictEqual(lowWork.maxWorkload, 22);
+  assert.strictEqual(lowWork.minBoardWorkload, 11);
+  assert.strictEqual(lowWork.targetWorkload, 10);
+  const highWork = AlphasharkScheduler.difficultyForWave(
+    1, Object.assign({}, cfg, { workloadFactor: 1.4 }));
+  assert.strictEqual(highWork.maxWorkload, 50);
+  assert.strictEqual(highWork.minBoardWorkload, 25);
+  assert.strictEqual(highWork.targetWorkload, 22);
+});
+
+test('spawn speed factor scales the cooldown pause clamps', async function () {
+  const harness = makeHarness([
+    makeQuestion('ABCDEF', 1),
+    makeQuestion('GHIJKL', 1)
+  ], { config: { initialSpawnCount: 0, baseMinBoardWorkload: 0, spawnSpeedFactor: 1.4 } });
+  await harness.scheduler.beginNextWave();
+  assert.strictEqual(harness.scheduler.tick(0).spawned.ok, true);
+  assert.strictEqual(harness.scheduler.cooldownMs, 7143);
+
+  solveAll(harness.engine);
+  const shortPause = harness.scheduler.tick(1);
+  assert.strictEqual(shortPause.reason, 'cooldown');
+  assert.strictEqual(harness.scheduler.cooldownMs, 714);
+  assert.strictEqual(harness.scheduler.tick(713).spawned, null);
+  assert.strictEqual(harness.scheduler.tick(1).spawned.ok, true);
+});
+
 test('maxWaves ends the run as a victory without requesting another wave', async function () {
   const harness = makeHarness([
     makeQuestion('ABCDEF', 1),

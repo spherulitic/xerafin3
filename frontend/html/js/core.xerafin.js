@@ -91,6 +91,7 @@ Config.prototype = {
     if (!localStorage.musicEnabled) {localStorage.musicEnabled = true;}
     if (!localStorage.gWordwallTheme) {localStorage.gWordwallTheme = 0;}
     localStorage.gWordwallConfig = JSON.stringify(getWordwallConfig());
+    localStorage.gAlphasharkConfig = JSON.stringify(getAlphasharkConfig());
     if (!localStorage.gTileDisplay) {localStorage.gTileDisplay = 0;}
     if (!localStorage.qQPanelOpen) {localStorage.qQPanelOpen = (isMobile()? 0 : 1);}
     if (typeof(localStorage.showAnswersQuiz)=='undefined'){localStorage.setItem('showAnswersQuiz', '1')};
@@ -357,4 +358,50 @@ function saveWordwallConfig(config) {
   var normalized = normalizeWordwallConfig(config);
   localStorage.gWordwallConfig = JSON.stringify(normalized);
   return normalized;
+}
+// Alphashark game preferences: seven notches (0..6) per slider centered on
+// index 3 (1.0x). The UI stores only the notch index; the scheduler consumes
+// multipliers derived from them.
+var ALPHASHARK_PREF_MAX_NOTCH = 6;
+function defaultAlphasharkConfig() {
+  return { v: 1, swimSpeed: 3, spawnSpeed: 3, workload: 3 };
+}
+function clampAlphasharkNotch(value, fallback) {
+  if (value === null || typeof value === 'undefined' || value === '') {return fallback;}
+  var n = Number(value);
+  if (!isFinite(n)) {return fallback;}
+  return Math.min(ALPHASHARK_PREF_MAX_NOTCH, Math.max(0, Math.round(n)));
+}
+function normalizeAlphasharkConfig(raw) {
+  var defaults = defaultAlphasharkConfig();
+  if (!raw || typeof raw !== 'object') {return defaults;}
+  return {
+    v: defaults.v,
+    swimSpeed: clampAlphasharkNotch(raw.swimSpeed, defaults.swimSpeed),
+    spawnSpeed: clampAlphasharkNotch(raw.spawnSpeed, defaults.spawnSpeed),
+    workload: clampAlphasharkNotch(raw.workload, defaults.workload)
+  };
+}
+function getAlphasharkConfig() {
+  var raw = null;
+  try {raw = JSON.parse(localStorage.gAlphasharkConfig);}
+  catch (error) {raw = null;}
+  return normalizeAlphasharkConfig(raw);
+}
+function saveAlphasharkConfig(config) {
+  var normalized = normalizeAlphasharkConfig(config);
+  localStorage.gAlphasharkConfig = JSON.stringify(normalized);
+  return normalized;
+}
+function alphasharkNotchFactor(notch) {
+  var n = clampAlphasharkNotch(notch, 3);
+  return Math.round((0.6 + (n * 0.8 / ALPHASHARK_PREF_MAX_NOTCH)) * 1000) / 1000;
+}
+function getAlphasharkSchedulerConfig() {
+  var config = getAlphasharkConfig();
+  return {
+    swimSpeedFactor: alphasharkNotchFactor(config.swimSpeed),
+    spawnSpeedFactor: alphasharkNotchFactor(config.spawnSpeed),
+    workloadFactor: alphasharkNotchFactor(config.workload)
+  };
 }

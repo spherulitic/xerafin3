@@ -279,6 +279,25 @@ test('starts a wave, spawns sharks, accepts solutions, and reaches quiz complete
     }
   });
 
+test('starting a session passes saved Alphashark preferences to the scheduler',
+  async function () {
+    const harness = makeSessionWindow({ questions: [questionPayload('ABCDEF', 1)] });
+    const w = harness.w;
+    const game = harness.game;
+    try {
+      w.getAlphasharkSchedulerConfig = function () {
+        return { swimSpeedFactor: 0.6, spawnSpeedFactor: 1.4, workloadFactor: 0.867 };
+      };
+      await start(harness);
+      assert.strictEqual(game.scheduler.config.swimSpeedFactor, 0.6);
+      assert.strictEqual(game.scheduler.config.spawnSpeedFactor, 1.4);
+      assert.strictEqual(game.scheduler.config.workloadFactor, 0.867);
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
 test('the session renders sharks with the user selected alphagram ordering',
   async function () {
     const harness = makeSessionWindow({ questions: [questionPayload('ABCDEG', 1)] });
