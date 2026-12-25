@@ -214,15 +214,21 @@ def post_chat_message(session, headers: Dict, period: Period, stats_data: Dict) 
     year = yesterday.year # Previous year
     chat_text = f"Fantastic year Xerfers! In {year}, {stats_data['users']} users solved {stats_data['questions']} alphagrams!"
 
-  chat_url = 'http://chat:5000/submitChat'
-  chat_message = {"userid": "0", "chatText": chat_text}
+  internal_token = os.environ.get("CHAT_INTERNAL_TOKEN")
+  if not internal_token:
+    print(f"  ⚠ {display_name.capitalize()} chat message failed: CHAT_INTERNAL_TOKEN not configured")
+    return False
+
+  chat_url = 'http://chat:5000/submitSystemChat'
+  chat_message = {"account": "xerafin", "chatText": chat_text}
+  chat_headers = {**headers, "X-Internal-Token": internal_token}
 
   try:
     make_request(
       session,
       "POST",
       chat_url,
-      headers=headers,
+      headers=chat_headers,
       json_data=chat_message,
       description=f"{display_name.capitalize()} chat message"
     )

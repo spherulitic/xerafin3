@@ -376,12 +376,17 @@ def _submit_record_chat(userid, alpha, correct, accuracy):
     else:
       message = f"{username} has set a new record in Subword Sloth! Try [[sloth:{alpha}]] yourself!"
 
+    internal_token = os.environ.get('CHAT_INTERNAL_TOKEN')
+    if not internal_token:
+      app.logger.error("Chat notification failed: CHAT_INTERNAL_TOKEN not configured")
+      return False
+
     # Call chat service
     chat_response = xu.check401(requests.post(
-      'http://chat:5000/submitChat',
-      headers=g.headers,
+      'http://chat:5000/submitSystemChat',
+      headers={**g.headers, 'X-Internal-Token': internal_token},
       json={
-          'userid': '1',  # Subword Sloth system user
+          'account': 'sloth',
           'chatText': message
       },
       timeout=5

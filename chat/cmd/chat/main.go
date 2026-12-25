@@ -39,8 +39,13 @@ func main() {
 		"x-client",
 	)
 
+	internalToken := os.Getenv("CHAT_INTERNAL_TOKEN")
+	if internalToken == "" {
+		slog.Error("CHAT_INTERNAL_TOKEN is not configured; system chat submissions will be rejected")
+	}
+
 	// Register all route handlers, injecting dependencies
-	mux := handlers.NewMux(database, authMiddleware)
+	mux := handlers.NewMux(database, authMiddleware, internalToken)
 
 	slog.Info("Xerafin Chat Service starting", "addr", ":5000")
 	if err := http.ListenAndServe(":5000", mux); err != nil {

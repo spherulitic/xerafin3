@@ -275,6 +275,20 @@ def getUserNamesAndPhotos():
         result.append(userDict)
         continue
 
+      if uuid == '2': # Cardbox Invaders System User
+        userDict["name"] = 'Cardbox Invaders'
+        userDict['photo'] = 'images/cardboxInvaders.png'
+        userDict['countryId'] = 0
+        result.append(userDict)
+        continue
+
+      if uuid == '3': # Alphashark System User
+        userDict["name"] = 'Alphashark'
+        userDict['photo'] = 'images/alphashark/shark.png'
+        userDict['countryId'] = 0
+        result.append(userDict)
+        continue
+
       try:
         userInfo = keycloak_admin.get_user(uuid)
         userDict["name"] = f'{userInfo.get("firstName", "")} {userInfo.get("lastName", "")}'
