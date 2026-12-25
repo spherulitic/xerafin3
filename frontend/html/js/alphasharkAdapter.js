@@ -179,6 +179,7 @@ AlphasharkStudyAdapter.prototype = {
     var result = this.engine.spawnShark({
       questionId: question.alpha,
       alpha: question.alpha,
+      displayAlpha: question.displayAlpha || question.alpha,
       answers: question.answers.slice(),
       lane: options.lane,
       travelMs: options.travelMs

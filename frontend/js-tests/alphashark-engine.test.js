@@ -57,6 +57,37 @@ test('spawning is gated on running and rejects malformed or duplicate sharks', f
   }).reason, 'invalid-shark');
 });
 
+test('displayAlpha keeps the preferred order without changing canonical alpha', function () {
+  const engine = new AlphasharkEngine();
+  engine.start();
+  engine.spawnShark({
+    questionId: 'preferred',
+    alpha: 'ABCDEG',
+    displayAlpha: ' aebcdg ',
+    answers: ['ABCDEG'],
+    lane: 0,
+    travelMs: 1000
+  });
+  engine.spawnShark({
+    questionId: 'default',
+    alpha: 'FGH',
+    answers: ['FGH'],
+    lane: 1,
+    travelMs: 1000
+  });
+
+  let snapshot = engine.getSnapshot();
+  assert.strictEqual(snapshot.sharks[0].alpha, 'ABCDEG');
+  assert.strictEqual(snapshot.sharks[0].displayAlpha, 'AEBCDG');
+  assert.strictEqual(snapshot.sharks[1].alpha, 'FGH');
+  assert.strictEqual(snapshot.sharks[1].displayAlpha, 'FGH');
+
+  assert.strictEqual(engine.submitWord('ABCDEG').accepted, true);
+  snapshot = engine.getSnapshot();
+  assert.strictEqual(snapshot.finished[0].alpha, 'ABCDEG');
+  assert.strictEqual(snapshot.finished[0].displayAlpha, 'AEBCDG');
+});
+
 test('a shark requires every solution and reports partial and duplicate words', function () {
   const engine = new AlphasharkEngine();
   engine.start();

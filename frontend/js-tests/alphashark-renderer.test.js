@@ -102,6 +102,28 @@ test('draws alphagram labels, exact counts, tier colors, and HUD from a snapshot
   assert.ok(painted.includes('#f0e68c'), '2 solution tier uses khaki');
 });
 
+test('draws displayAlpha while keeping canonical alpha for snapshots and logic', function () {
+  const { renderer, ctx } = makeRenderer();
+  renderer.resize(800, 600, 1);
+  renderer.setPreviewSnapshot({
+    status: 'running',
+    lives: 3,
+    score: 0,
+    streak: 0,
+    sharks: [{
+      id: 1, alpha: 'ABCDEG', displayAlpha: 'AEBCDG',
+      answers: ['ABCDEG'], remaining: ['ABCDEG'], typedAnswers: [],
+      lane: 0, progress: 0.4
+    }],
+    finished: []
+  });
+
+  renderer.render(100);
+  const drawn = texts(ctx);
+  assert.ok(drawn.includes('AEBCDG'));
+  assert.strictEqual(drawn.includes('ABCDEG'), false);
+});
+
 test('the count badge updates when remaining answers change', function () {
   const { renderer, ctx } = makeRenderer();
   renderer.resize(800, 600, 1);

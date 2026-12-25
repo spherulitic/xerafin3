@@ -56,6 +56,7 @@ function alphasharkCopyShark(shark) {
     id: shark.id,
     questionId: shark.questionId,
     alpha: shark.alpha,
+    displayAlpha: shark.displayAlpha,
     answers: shark.answers.slice(),
     remaining: shark.remaining.slice(),
     typedAnswers: shark.typedAnswers.slice(),
@@ -142,6 +143,9 @@ AlphasharkEngine.prototype = {
     if (!alpha || answers.length === 0 || !alphasharkAnswersMatchAlpha(alpha, answers)) {
       return { ok: false, reason: 'invalid-shark' };
     }
+    var displayAlpha = (typeof data.displayAlpha === 'string')
+      ? (alphasharkNormalizeWord(data.displayAlpha) || alpha)
+      : alpha;
 
     var travelMs = Number(data.travelMs);
     if (!isFinite(travelMs) || travelMs <= 0) {
@@ -163,6 +167,7 @@ AlphasharkEngine.prototype = {
       id: this._nextSharkId++,
       questionId: (typeof data.questionId === 'undefined') ? null : data.questionId,
       alpha: alpha,
+      displayAlpha: displayAlpha,
       answers: answers.slice(),
       remaining: answers.slice(),
       typedAnswers: [],
