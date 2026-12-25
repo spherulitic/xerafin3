@@ -581,7 +581,7 @@ function createAlphasharkPrefs(config) {
     { key: 'spawnSpeed', id: 'prefAlphasharkSpawnSpeed',
       label: 'Spawn frequency', low: 'Slower', high: 'Faster' },
     { key: 'workload', id: 'prefAlphasharkWorkload',
-      label: 'Shark workload', low: 'Lighter', high: 'Heavier' }
+      label: 'Sharks', low: 'Fewer', high: 'More' }
   ];
   wrap.innerHTML = '';
   defs.forEach(function(def) {

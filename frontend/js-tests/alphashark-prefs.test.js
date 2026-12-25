@@ -85,10 +85,10 @@ test('preferences UI renders three seven-notch sliders and saves changes', funct
     });
     assert.deepStrictEqual(Array.from(wrap.querySelectorAll('.prefAlphasharkPrefLabel'),
       function (node) { return node.textContent; }),
-      ['Swim speed', 'Spawn frequency', 'Shark workload']);
+      ['Swim speed', 'Spawn frequency', 'Sharks']);
     assert.deepStrictEqual(Array.from(wrap.querySelectorAll('.prefAlphasharkEnd'),
       function (node) { return node.textContent; }),
-      ['Slower', 'Faster', 'Slower', 'Faster', 'Lighter', 'Heavier']);
+      ['Slower', 'Faster', 'Slower', 'Faster', 'Fewer', 'More']);
     assert.strictEqual(wrap.querySelectorAll('datalist option').length, 21);
 
     inputs[0].value = '6';
