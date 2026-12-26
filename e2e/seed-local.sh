@@ -54,6 +54,7 @@ BODY=$(jq -n --arg user "$E2E_USERNAME" '{
     lexiconVersion: ["24"],
     schedVersion: ["0"],
     newWordsAtOnce: ["4"],
+    newWordCardbox: ["0"],
     reschedHrs: ["24"],
     cb0max: ["200"],
     closet: ["20"],

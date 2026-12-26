@@ -88,6 +88,18 @@ def get_public_key():
 {public_key}
 -----END PUBLIC KEY-----'''
 
+MAX_NEW_WORD_CARDBOX = 12
+
+def _clampNewWordCardbox(value):
+  '''Coerce a new-word starting cardbox pref to an int in 0..12.'''
+  if isinstance(value, (list, tuple)):
+    value = value[0] if value else 0
+  try:
+    value = int(value)
+  except (TypeError, ValueError):
+    return 0
+  return max(0, min(MAX_NEW_WORD_CARDBOX, value))
+
 # Schedule data: cardbox x is rescheduled for a time [min_days, max_days]
 # between min_days and min_days+max_days days in the future
 # Version 2 uses the same schedule as version 0 (difference is in wrong() behavior)
@@ -234,6 +246,8 @@ def get_user():
     g.cb0max = cardboxPrefs.get('cb0max', 500)
     g.newWordsAtOnce = cardboxPrefs.get('newWordsAtOnce', 10)
     g.schedVersion = cardboxPrefs.get('schedVersion', 0)
+    g.newWordCardbox = _clampNewWordCardbox(
+      cardboxPrefs.get('newWordCardbox', 0))
 
     # headers to send to other services
     g.headers = {"Accept": "application/json", "Authorization": raw_token}
@@ -1268,16 +1282,21 @@ def makeWordsAvailable(words_needed) :
 def _add_word (alpha) :
 
   '''
-  Add one word to cardbox zero - assumed to be valid
+  Add one word to the cardbox - assumed to be valid.
+  Starts in the user's newWordCardbox pref (default 0) and is due immediately.
+  A nonzero start uses difficulty 5 (rescheduled-style) so closetSweep and
+  futureSweep leave it alone and it is served regardless of the closet.
   '''
   now = int(time.time())
+  startCardbox = _clampNewWordCardbox(getattr(g, 'newWordCardbox', 0))
+  difficulty = -1 if startCardbox == 0 else 5
   g.cur.execute("select count(*) from questions where question = ?", (alpha,))
   qCount = g.cur.fetchone()[0]
   if qCount == 0:
     command = ("insert into questions (question, correct, incorrect, streak, " +
       "last_correct, difficulty, cardbox, next_scheduled) " +
-      "values (?, 0, 0, 0, 0, -1, 0, ?)")
-    g.cur.execute(command, (alpha, now))
+      "values (?, 0, 0, 0, 0, ?, ?, ?)")
+    g.cur.execute(command, (alpha, difficulty, startCardbox, now))
   return qCount == 0
 
 def addWords (numWords) :

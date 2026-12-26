@@ -50,7 +50,8 @@ def make_db(rows, cleared_until=0, next_added=()):
 
 
 @contextmanager
-def request_for(con, closet=10, sched_version=0, path="/newQuiz", json=None):
+def request_for(con, closet=10, sched_version=0, path="/newQuiz", json=None,
+                new_word_cardbox=0):
     # ``app`` registers close_sqlite as a teardown handler, which closes g.con
     # when the request context pops. Tests own the connection (and an in-memory
     # one cannot be reopened), so suppress teardown for the duration.
@@ -62,6 +63,7 @@ def request_for(con, closet=10, sched_version=0, path="/newQuiz", json=None):
             g.name = "Test"
             g.closet = closet
             g.schedVersion = sched_version
+            g.newWordCardbox = new_word_cardbox
             g.headers = {}
             g.con = con
             g.cur = con.cursor()

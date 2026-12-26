@@ -31,6 +31,15 @@ dictConfig({
 DEFAULT_LEXICON = 'csw'
 LATEST_LEXICON_VERSION = '24'
 USER_PHOTO_DIR = '/app/user-photos'
+MAX_NEW_WORD_CARDBOX = 12
+
+def _clampNewWordCardbox(value):
+  '''Coerce a new-word starting cardbox pref to an int in 0..12.'''
+  try:
+    value = int(value)
+  except (TypeError, ValueError):
+    return 0
+  return max(0, min(MAX_NEW_WORD_CARDBOX, value))
 
 @lru_cache(maxsize=1)
 def get_public_key():
@@ -110,11 +119,12 @@ def createCardboxPrefs():
   params = request.get_json(force=True)
   DEFAULT_PREFS = { "closet": 20, "newWordsAtOnce": 4,
         "reschedHrs": 24, "showNumSolutions": "Y", "cb0max": 200, "schedVersion": 0,
+        "newWordCardbox": 0,
         "countryId": 0, "lexicon": "csw", "lexiconVersion": 24 }
   for pref in params:
     default = DEFAULT_PREFS.get(pref)
     if default is not None:
-      att[pref] = default
+      att[pref] = [ str(default) ]
 
   resp = keycloak_admin.update_user(g.uuid, user)
   return jsonify(resp)
@@ -136,6 +146,8 @@ def setCardboxPrefs(params=None):
     att['closet'] = [ params.get('closet') ]
   if 'newWordsAtOnce' in params:
     att['newWordsAtOnce'] = [ params.get('newWordsAtOnce') ]
+  if 'newWordCardbox' in params:
+    att['newWordCardbox'] = [ str(_clampNewWordCardbox(params.get('newWordCardbox'))) ]
   if 'reschedHrs' in params:
     att['reschedHrs'] = [ params.get('reschedHrs') ]
   if 'schedVersion' in params:

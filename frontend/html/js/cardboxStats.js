@@ -309,6 +309,10 @@ function generateCardboxSettings(){
       ['a2a2a','span','','prefClosetStatusS1','a2a2','Then it will give you words scheduled in the near future. For each hour you work ahead, it will give you 10 words which are overdue in cardbox '],
       ['a2a2b','span','','prefClosetValue','a2a2',parseInt(prefs.closet)+1],
       ['a2a2c','span','','prefClosetStatusS2','a2a2',' or higher.'],
+      ['a2a25','div','prefPar','prefNewWordCardbox','a2a',''],
+      ['a2a25a','span','','prefNewWordCardboxS1','a2a25','New words start in cardbox '],
+      ['a2a25b','input','prefInput','newWordCardboxInput','a2a25',''],
+      ['a2a25c','span','','prefNewWordCardboxS2','a2a25',' and are presented on their first review.'],
       ['a2a3','div','prefPar','prefNewWords','a2a',''],
       ['a2a3a','span','','prefNewWordsS1','a2a3','After '],
       ['a2a3b','input','prefInput','reschedHrsInput','a2a3',''],
@@ -325,9 +329,11 @@ function generateCardboxSettings(){
   $('#reschedHrsInput').val(prefs.reschedHrs);
   $('#newWordsAtOnceInput').val(prefs.newWordsAtOnce);
   $('#cb0maxInput').val(prefs.cb0max);
+  $('#newWordCardboxInput').val(clampNewWordCardbox(prefs.newWordCardbox));
   gSetInputSize('reschedHrsInput',3,3);
   gSetInputSize('newWordsAtOnceInput',3,3);
   gSetInputSize('cb0maxInput',4,4);
+  gSetInputSize('newWordCardboxInput',2,2);
   generateSchedInfo(prefs.schedVersion);
   var opt=new Array();
   for (var x=1;x<21;x++) {opt.push([x.toString(),x]);}
@@ -780,9 +786,16 @@ function generateSchedInfo(sched){
 
 }
 
+function clampNewWordCardbox(value) {
+  var n = parseInt(value, 10);
+  if (isNaN(n)) {return 0;}
+  return Math.max(0, Math.min(12, n));
+}
+
 function setPrefs() {
   var d = {
     newWordsAtOnce: $('#newWordsAtOnceInput').val(),
+    newWordCardbox: clampNewWordCardbox($('#newWordCardboxInput').val()),
     reschedHrs: $('#reschedHrsInput').val(),
     cb0max: $('#cb0maxInput').val(),
     closet: $('#prefClosetInput').val(),
