@@ -580,10 +580,35 @@ def buildQuizIdList(params):
     g.con.execute(command, [g.uuid])
     quizidSet = quizidSet | {x[0] for x in g.con.fetchall()}
 
-    # no completed quizzes in My Quizzes. The front end wants them separate
-    stmt = '''select quiz_id from quiz_user_detail
-           where user_id = %s group by quiz_id having sum(completed) = count(*)'''
-    g.con.execute(stmt, [g.uuid])
+    # no completed quizzes in My Quizzes. The front end wants them separate.
+    # Probe only the subscription/bookmark candidates instead of aggregating
+    # every quiz_user_detail row the user owns (issue #747). completed is
+    # maintained as 0 (incomplete) or 1 (complete); a quiz with no rows is
+    # untried and stays in the list.
+    stmt = '''select q.quiz_id
+           from (
+             select distinct qm.quiz_id
+             from sub_user_xref sux
+             join quiz_master qm on sux.sub_id = qm.sub_id
+             where sux.user_id = %s and qm.sub_id is not null
+             union
+             select quiz_id from user_quiz_bookmark where user_id = %s
+           ) q
+           where exists (
+             select 1 from quiz_user_detail d
+             where d.user_id = %s and d.quiz_id = q.quiz_id
+           )
+           and not exists (
+             select 1 from quiz_user_detail d
+             where d.user_id = %s and d.quiz_id = q.quiz_id
+               and d.completed = 0
+           )
+           and not exists (
+             select 1 from quiz_user_detail d
+             where d.user_id = %s and d.quiz_id = q.quiz_id
+               and d.completed is null
+           )'''
+    g.con.execute(stmt, [g.uuid] * 5)
     completedList = [x[0] for x in g.con.fetchall()]
     for q in completedList:
       quizidSet.discard(q)
@@ -594,11 +619,25 @@ def buildQuizIdList(params):
     quizidList.append(-1)
 
   elif searchType == "completed":
-    stmt = '''select quiz_id from quiz_user_detail where user_id = %s
-           group by quiz_id having sum(completed) = count(*)
-           and max(last_answered) > DATE_SUB(CURDATE(), INTERVAL %s DAY)
-           order by max(last_answered) desc'''
-    g.con.execute(stmt, [g.uuid, QUIZ_INACTIVE_TIMER])
+    # Find recently answered candidate quiz ids using
+    # idx_user_detail_last_answered, then run the existing completeness check
+    # only over those candidates instead of scanning every row the user owns
+    # (issue #747). MAX(last_answered) > cutoff is equivalent to having at
+    # least one row with last_answered > cutoff.
+    stmt = '''select d.quiz_id
+           from (
+             select distinct quiz_id
+             from quiz_user_detail
+             where user_id = %s
+               and last_answered > DATE_SUB(CURDATE(), INTERVAL %s DAY)
+           ) recent
+           join quiz_user_detail d
+             on d.user_id = %s and d.quiz_id = recent.quiz_id
+           group by d.quiz_id
+           having sum(d.completed) = count(*)
+           and max(d.last_answered) > DATE_SUB(CURDATE(), INTERVAL %s DAY)
+           order by max(d.last_answered) desc'''
+    g.con.execute(stmt, [g.uuid, QUIZ_INACTIVE_TIMER, g.uuid, QUIZ_INACTIVE_TIMER])
     quizidList = [x[0] for x in g.con.fetchall()]
 
   elif searchType == "daily":

@@ -93,6 +93,9 @@ CREATE TABLE `quiz_user_detail` (
 CREATE INDEX idx_user_quiz_completed
 ON quiz_user_detail(user_id, quiz_id, completed, last_answered);
 
+CREATE INDEX idx_user_detail_last_answered
+ON quiz_user_detail(user_id, last_answered, quiz_id);
+
 --
 -- Dumping data for table `quiz_user_detail`
 --
