@@ -107,9 +107,15 @@ function startChat () {
     var chatServerTime = document.createElement("div");
       chatServerTime.id = 'chatServerTime';
       chatServerTime.className+=' updateTime';
+    var chatNotice = document.createElement("div");
+      chatNotice.id = "chatNotice";
+      chatNotice.className += " chatNotice";
+      chatNotice.setAttribute("role", "status");
+      chatNotice.setAttribute("aria-live", "polite");
+      chatNotice.hidden = true;
     $(chatInputBox).append(chatInputAddon, chatBox);
     $('#content_pan_2').append(linkNote,userDisplayArea,chatRegion,chatServerTime);
-    $('#chatRegion').append(chatInputBox, chatDisplayBox);
+    $('#chatRegion').append(chatInputBox, chatNotice, chatDisplayBox);
     $('#chatDisplayBox').append(chatDisplayTable);
     //$('#chatBox').on( 'keydown keyup paste',function(e) {
     //  $('#chatBox').find('br, button').remove();
@@ -381,11 +387,56 @@ chatQueueLoop:
   updateChats();
 }
 
+function showChatNotice(message) {
+  var notice = document.getElementById("chatNotice");
+  if (!notice) { return; }
+  notice.textContent = message;
+  notice.hidden = false;
+}
+
+function clearChatNotice() {
+  var notice = document.getElementById("chatNotice");
+  if (!notice) { return; }
+  notice.textContent = "";
+  notice.hidden = true;
+}
+
+function readChatRejection(response) {
+  if (typeof response.json !== "function") {
+    return Promise.resolve(null);
+  }
+  return Promise.resolve()
+    .then(function () { return response.json(); })
+    .then(function (body) {
+      if (body && typeof body.error === "string" && body.error.trim() !== "") {
+        return body.error;
+      }
+      return null;
+    })
+    .catch(function () { return null; });
+}
+
 function submitChat(message) {
-   d = { chatText: message };
-   fetchWithAuth("submitChat", {method:"POST", body:JSON.stringify(d)})
-   .then(response => { if(!response.ok) {throw new Error(`HTTP ${response.status}`);}
-                       return response.json(); })
-   .then(responseData => { })
-   .catch(error => { console.error("Error submitting chat:", error);});
- }
+   var d = { chatText: message };
+   clearChatNotice();
+   return fetchWithAuth("submitChat", {method:"POST", body:JSON.stringify(d)})
+   .then(function (response) {
+      if (response.ok) {
+        return { ok: true };
+      }
+      if (response.status === 400) {
+        return readChatRejection(response).then(function (error) {
+          var notice = error === null
+            ? "Your message was not sent (HTTP 400)"
+            : "Your message was not sent: " + error;
+          showChatNotice(notice);
+          return { ok: false, status: 400, error: error };
+        });
+      }
+      throw new Error(`HTTP ${response.status}`);
+   })
+   .catch(function (error) {
+      console.error("Error submitting chat:", error);
+      return { ok: false };
+   });
+}
