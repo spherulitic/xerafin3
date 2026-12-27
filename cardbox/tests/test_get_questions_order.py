@@ -27,7 +27,8 @@ DAY = 86400
 @pytest.fixture(autouse=True)
 def stub_lexicon(monkeypatch):
     """getQuestionsFromCardbox looks words up via the lexicon service."""
-    monkeypatch.setattr(views, "getAnagrams", lambda alpha: [alpha.lower()])
+    monkeypatch.setattr(views, "getManyAnagrams",
+                        lambda alphas: {alpha: [alpha.lower()] for alpha in alphas})
 
 
 @pytest.fixture

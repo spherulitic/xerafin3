@@ -120,7 +120,8 @@ def test_rescheduled_mode_does_not_serve_locked_rows(clock, monkeypatch):
         ("AVAILABLE", 5, 0, BASE + DAY),
     ]
     con = helpers.make_db(rows, cleared_until=BASE)
-    monkeypatch.setattr(views, "getAnagrams", lambda alpha: [alpha.lower()])
+    monkeypatch.setattr(views, "getManyAnagrams",
+                        lambda alphas: {alpha: [alpha.lower()] for alpha in alphas})
 
     with helpers.request_for(con):
         quiz = views.getQuestionsFromCardbox(2, 0, None, True, True)
@@ -131,7 +132,8 @@ def test_rescheduled_mode_does_not_serve_locked_rows(clock, monkeypatch):
 def test_normal_mode_does_not_serve_locked_rows(clock, monkeypatch):
     clock.now = BASE
     con = helpers.make_db([("LOCKED", 6, 0, BASE - 1)], cleared_until=BASE)
-    monkeypatch.setattr(views, "getAnagrams", lambda alpha: [alpha.lower()])
+    monkeypatch.setattr(views, "getManyAnagrams",
+                        lambda alphas: {alpha: [alpha.lower()] for alpha in alphas})
     monkeypatch.setattr(views, "makeWordsAvailable", lambda needed: None)
 
     with helpers.request_for(con):

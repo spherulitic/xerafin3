@@ -168,8 +168,27 @@ def getQuestions():
 
   if isCardbox and not requestedAlpha:
     url = 'http://cardbox:5000/getQuestions'
-    response = xu.check401(requests.post(url, headers=g.headers, json=params))
-    return jsonify(response.json())
+    try:
+      response = xu.check401(
+        requests.post(url, headers=g.headers, json=params, timeout=60))
+    except xu.DownstreamError:
+      raise
+    except requests.RequestException as e:
+      app.logger.warning(f'getQuestions: cardbox unavailable: {e}')
+      return jsonify({'error': 'cardbox unavailable'}), 503
+    if response.status_code != 200:
+      app.logger.warning(
+        f'getQuestions: cardbox returned {response.status_code}')
+      return jsonify({'error': 'cardbox unavailable'}), 503
+    try:
+      data = response.json()
+    except ValueError as e:
+      app.logger.warning(f'getQuestions: cardbox returned invalid JSON: {e}')
+      return jsonify({'error': 'cardbox unavailable'}), 503
+    if not isinstance(data, dict):
+      app.logger.warning('getQuestions: cardbox returned unexpected JSON')
+      return jsonify({'error': 'cardbox unavailable'}), 503
+    return jsonify(data)
 
   # Build a non-cardbox quiz
   numQuestions = int(params.get("numQuestions", 1))

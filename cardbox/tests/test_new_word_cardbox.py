@@ -73,7 +73,8 @@ def test_new_word_survives_sweep_and_is_served_next(clock, monkeypatch,
                                                     closet, elapsed):
     clock.now = BASE
     con = helpers.make_db([], cleared_until=BASE)
-    monkeypatch.setattr(views, "getAnagrams", lambda alpha: [alpha.lower()])
+    monkeypatch.setattr(views, "getManyAnagrams",
+                        lambda alphas: {alpha: [alpha.lower()] for alpha in alphas})
 
     with helpers.request_for(con, closet=closet, new_word_cardbox=5):
         views._add_word("ABC")
