@@ -153,17 +153,16 @@ SlothQuestion.prototype = {
           (cb) ? 5 : 6);
   },
   submitQuestion: function(i){
-    let x;
-    if ($.isEmptyObject(this.data.auxInfo)){
-      x = -2;
-    }
-    else {
-      x = this.data.auxInfo.difficulty===4 ? -2 : this.data.auxInfo.cardbox;
-    }
+    let aux = this.data.auxInfo || {};
+    let inCardbox = !$.isEmptyObject(aux) &&
+                    typeof aux.cardbox !== 'undefined' &&
+                    aux.cardbox !== null;
     let d = {
       'question': this.data.alpha,
       'correct': this.isComplete,
-      'cardbox': x,
+      'quizid': -1,
+      'servedCardbox': inCardbox ? aux.cardbox : null,
+      'cardboxEligible': inCardbox && aux.difficulty !== 4,
       'incrementQ': i
     };
     return fetchWithAuth("submitQuestion", { method: "POST", body: JSON.stringify(d) })

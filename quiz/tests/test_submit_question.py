@@ -14,6 +14,10 @@ from helpers import FakeResponse, RequestsShim, payload
 def install(monkeypatch, *events):
     calls = []
     monkeypatch.setattr(views, "requests", RequestsShim(events, calls))
+    monkeypatch.setattr(views, "_cardbox_score", lambda: 0)
+    monkeypatch.setattr(
+        views, "_cardbox_aux",
+        lambda alpha: {"alpha": alpha, "aux": {}})
     return calls
 
 
