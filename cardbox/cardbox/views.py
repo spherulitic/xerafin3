@@ -755,15 +755,18 @@ def rescheduleOverdueView():
 
 @app.route('/addQuestionToCardbox', methods=['POST'])
 def addQuestionToCardbox():
-  ''' Add one alphagram to cardbox zero, if it's valid '''
+  ''' Add one alphagram to the user's starting cardbox, if it's valid. '''
   params = request.get_json(force=True) #returns dict
   question = params.get('question', [ ])
   result = { }
+  startCardbox = _clampNewWordCardbox(getattr(g, 'newWordCardbox', 0))
 
   if len(getAnagrams(question)) > 0: # getAnagrams returns a list of words
-    _add_word(question)
-  # this is done to schedule it in the future so it's not immediately due
-    wrong(question)
+    added = _add_word(question)
+    # Preserve the legacy pref-0 scheduling (box 0, not immediately due). A
+    # word newly started above box 0 stays immediately due in that box.
+    if not added or startCardbox == 0:
+      wrong(question)
     result["question"] = question
     result["status"] = "success"
   else:

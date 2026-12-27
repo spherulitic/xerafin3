@@ -85,6 +85,52 @@ def test_new_word_survives_sweep_and_is_served_next(clock, monkeypatch,
     assert quiz == {"ABC": ["abc"]}
 
 
+def test_add_question_endpoint_uses_starting_box(clock, monkeypatch):
+    clock.now = BASE
+    con = helpers.make_db([], cleared_until=BASE)
+    monkeypatch.setattr(views, "getAnagrams", lambda alpha: [alpha.lower()])
+
+    with helpers.request_for(con, new_word_cardbox=5,
+                             path="/addQuestionToCardbox",
+                             json={"question": "ABC"}):
+        resp = views.addQuestionToCardbox()
+
+    assert resp.get_json()["status"] == "success"
+    assert row_for(con, "ABC") == (5, 5, BASE)
+
+
+def test_add_question_endpoint_preserves_pref_zero_behavior(clock,
+                                                            monkeypatch):
+    clock.now = BASE
+    con = helpers.make_db([], cleared_until=BASE)
+    monkeypatch.setattr(views, "getAnagrams", lambda alpha: [alpha.lower()])
+
+    with helpers.request_for(con, new_word_cardbox=0,
+                             path="/addQuestionToCardbox",
+                             json={"question": "ABC"}):
+        resp = views.addQuestionToCardbox()
+
+    assert resp.get_json()["status"] == "success"
+    difficulty, cardbox, next_scheduled = row_for(con, "ABC")
+    assert difficulty == 4
+    assert cardbox == 0
+    assert BASE + 0.5 * DAY <= next_scheduled <= BASE + 1.3 * DAY
+
+
+def test_add_question_endpoint_rejects_invalid_alphagram(clock, monkeypatch):
+    clock.now = BASE
+    con = helpers.make_db([], cleared_until=BASE)
+    monkeypatch.setattr(views, "getAnagrams", lambda alpha: [])
+
+    with helpers.request_for(con, new_word_cardbox=5,
+                             path="/addQuestionToCardbox",
+                             json={"question": "NOTAWORD"}):
+        resp = views.addQuestionToCardbox()
+
+    assert resp.get_json()["status"] == "invalid alphagram"
+    assert row_for(con, "NOTAWORD") is None
+
+
 def test_correct_advances_starting_box_to_next_box(clock):
     clock.now = BASE
     con = helpers.make_db([], cleared_until=BASE)
