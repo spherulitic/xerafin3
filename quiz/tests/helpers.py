@@ -120,8 +120,9 @@ def statements_containing(cursor, fragment):
 
 
 def payload(**overrides):
-    """A legacy sloth submit: no quiz row and no cardbox row are touched."""
+    """A cardbox-only submit with no cardbox row to touch."""
     data = {"question": "AEINRT", "correct": True, "quizid": -1,
-            "incrementQ": True, "cardbox": -2}
+            "incrementQ": True, "servedCardbox": None,
+            "cardboxEligible": False}
     data.update(overrides)
     return data

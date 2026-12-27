@@ -446,7 +446,6 @@ def submitQuestion():
   servedCardbox = params.get('servedCardbox', None)      # cardbox when served
   cardboxEligible = params.get('cardboxEligible', None)  # in cardbox and due
   setCardbox = params.get('setCardbox', None)            # explicit direct schedule
-  legacyCardbox = params.get('cardbox', None)            # legacy target / -2 sentinel
 
   if increment:
     # Bump the leaderboard. Best effort: a stats failure must not discard the
@@ -500,9 +499,6 @@ def submitQuestion():
     target = int(setCardbox)
     result['aux'], result['score'] = _cardbox_op(alpha, target, target > 0)
     result['cardboxUpdated'] = True
-  elif legacyCardbox == -2:
-    # legacy sloth: increment only, no reschedule
-    pass
   elif cardboxEligible is not None:
     # server decides the cardbox action (issue #92): one submit does both the
     # quiz update and any cardbox reschedule
@@ -526,12 +522,8 @@ def submitQuestion():
         mark_correct(alpha, quizid)
       else:
         mark_wrong(alpha, quizid)
-  elif legacyCardbox is not None and quizid == -1:
-    # legacy cardbox quiz / sloth advance: front sends current cardbox, server +1
-    result['aux'], result['score'] = _cardbox_op(alpha, legacyCardbox + 1, correct)
-    result['cardboxUpdated'] = True
   else:
-    # legacy non-cardbox quiz: update quiz detail, no cardbox reschedule
+    # update quiz detail without a cardbox reschedule
     if correct:
       mark_correct(alpha, quizid)
     else:
