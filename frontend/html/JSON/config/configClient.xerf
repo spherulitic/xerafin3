@@ -68,10 +68,7 @@
         {"title": "frag.slothTimer","level": 1},
         {"title": "frag.subscriptionList","level": 1},
         {"title": "frag.tile","level": 1},
-        {"title": "proto.xeraLexiconSelector","level": 1},
-        {"title": "frag.adminSummary","level": 60},
-        {"title": "frag.errorList","level": 60},
-        {"title": "frag.waitList","level": 60}
+        {"title": "proto.xeraLexiconSelector","level": 1}
       ]
     },
     {
@@ -83,12 +80,9 @@
         {"title": "chat","level": 1},
         {"title": "gameStats","level": 1},
                 {"title": "widget.rankings","level": 1},
-        {"title": "liveTournament","level": 1},
                 {"title": "userPrefs","level": 1},
                 {"title": "xeraUI","level": 1},
-        {"title": "widget.debug","level": 42},
-        {"title": "manageUsers","level": 60},
-        {"title": "oldManageUsers","level": 60}
+        {"title": "widget.debug","level": 42}
             ]
         },
     {
