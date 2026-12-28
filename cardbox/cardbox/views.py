@@ -28,6 +28,19 @@ import xerafinUtil.xerafinUtil as xu
 from studyOrder import studyOrder
 from cardbox import app
 
+class LexiconUnavailable(Exception):
+  '''Raised when the lexicon service cannot answer a required lookup.'''
+
+def _lexicon_unavailable_response(where, error):
+  '''Log a degraded lexicon dependency and return a clean 503 response.
+
+     Rolls back any in-progress cardbox writes before returning so a failed
+     lookup cannot commit partial scheduling changes.'''
+  app.logger.warning(f'{where}: lexicon unavailable: {error}')
+  if hasattr(g, 'con') and g.con:
+    g.con.rollback()
+  return jsonify({'error': 'lexicon unavailable'}), 503
+
 # Debug timing helpers for slow queries
 _QUERY_TIMING_LOG = []
 _MAX_TIMING_ENTRIES = 100
@@ -416,8 +429,13 @@ def getQuestions():
 
   # getQuestionsFromCardbox returns something like { "ALPHAGRAM": [WORD, WORD, WORD] }
   # FYI - the None here is to filter on question length, which is currently disabled
-  questions = getQuestionsFromCardbox(numQuestions, cardbox, None,
-                                      cardbox_requested, rescheduled)
+  try:
+    questions = getQuestionsFromCardbox(numQuestions, cardbox, None,
+                                        cardbox_requested, rescheduled)
+  except xu.DownstreamError:
+    raise
+  except LexiconUnavailable as e:
+    return _lexicon_unavailable_response('getQuestions', e)
 
   # Cardbox cannot be exhausted: it tops itself up from the study order, so
   # eof is always False here. Exhaustion (eof) is a non-cardbox concept only.
@@ -761,7 +779,14 @@ def addQuestionToCardbox():
   result = { }
   startCardbox = _clampNewWordCardbox(getattr(g, 'newWordCardbox', 0))
 
-  if len(getAnagrams(question)) > 0: # getAnagrams returns a list of words
+  try:
+    answers = getAnagrams(question)
+  except xu.DownstreamError:
+    raise
+  except LexiconUnavailable as e:
+    return _lexicon_unavailable_response('addQuestionToCardbox', e)
+
+  if len(answers) > 0: # getAnagrams returns a list of words
     added = _add_word(question)
     # Preserve the legacy pref-0 scheduling (box 0, not immediately due). A
     # word newly started above box 0 stays immediately due in that box.
@@ -1145,8 +1170,7 @@ def getQuestionsFromCardbox (numNeeded, cardbox, questionLength=None, cardbox_re
       g.cur.execute(getCardsQry, queryParams)
       result = g.cur.fetchall()
     allQuestions = [x[0] for x in result]
-    for alpha in allQuestions:
-      quiz[alpha] = getAnagrams(alpha)
+    _attach_anagrams(quiz, allQuestions)
     return quiz
 
   # Cardbox doesn't filter, it only prioritizes one cardbox over others.
@@ -1187,8 +1211,7 @@ def getQuestionsFromCardbox (numNeeded, cardbox, questionLength=None, cardbox_re
       g.cur.execute(getCardsQry, queryParams)
       result = g.cur.fetchall()
   allQuestions = [x[0] for x in result]
-  for alpha in allQuestions:
-    quiz[alpha] = getAnagrams(alpha)
+  _attach_anagrams(quiz, allQuestions)
   return quiz
 
 def makeWordsAvailable(words_needed) :
@@ -1344,12 +1367,54 @@ def _get_from_study_order (numNeeded, getBingo=False):
   result = unusedStudyOrder[:numNeeded]
   return result
 
+def _post_lexicon(path, payload, timeout=10):
+  '''POST JSON to lexicon and return the parsed response body.
+
+     Preserves 401 propagation via DownstreamError; any other failure raises
+     LexiconUnavailable so callers can return a clean JSON error.'''
+  url = f'http://lexicon:5000{path}'
+  try:
+    response = xu.check401(requests.post(
+      url, headers=g.headers, json=payload, timeout=timeout))
+  except xu.DownstreamError:
+    raise
+  except requests.RequestException as e:
+    raise LexiconUnavailable(f'{path}: {e}') from e
+  if response.status_code != 200:
+    raise LexiconUnavailable(f'{path} returned {response.status_code}')
+  try:
+    return response.json()
+  except ValueError as e:
+    raise LexiconUnavailable(f'{path} returned invalid JSON') from e
+
 def getAnagrams(alpha):
   ''' Query the lexicon service to get valid words for an alphagram
       Should return a list of words ['baa', 'aba']'''
+  data = _post_lexicon('/getAnagrams', {'alpha': alpha})
+  if not isinstance(data, list):
+    raise LexiconUnavailable('/getAnagrams returned unexpected JSON')
+  return data
 
-  url = 'http://lexicon:5000/getAnagrams'
-  return xu.check401(requests.post(url, headers=g.headers, json={'alpha': alpha})).json()
+def getManyAnagrams(alphas):
+  '''Fetch {alpha: [words]} for the given alphagrams in one lexicon call.'''
+  if not alphas:
+    return { }
+  data = _post_lexicon('/getManyAnagrams', {'alphagrams': list(alphas)})
+  if not isinstance(data, dict):
+    raise LexiconUnavailable('/getManyAnagrams returned unexpected JSON')
+  return data
+
+def _attach_anagrams(quiz, alphas):
+  '''Populate quiz[alpha] from one batched lexicon lookup.'''
+  if not alphas:
+    return
+  answers = getManyAnagrams(alphas)
+  for alpha in alphas:
+    words = answers.get(alpha, [ ])
+    if not isinstance(words, list):
+      raise LexiconUnavailable(
+        f'/getManyAnagrams returned non-list for {alpha}')
+    quiz[alpha] = words
 
 def getAuxInfo (alpha):
   '''
