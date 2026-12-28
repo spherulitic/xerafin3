@@ -181,7 +181,7 @@ OverviewRow.prototype = {
 		let x = document.createElement('button');
 		$(x).addClass('silverRowed overviewListButton overviewAccordionButton');
 		$(x).html("📦➕ All");
-		x.id = this.pare+"_rDiscard_"+this.data.quizid;
+		x.id = this.pare+"_rAddAll_"+this.data.quizid;
 		$(x).prop('disabled', this.data.untried!==0);
 		$(x).attr('title','Adds all answers to Cardbox. Correct: Cardbox 1, Incorrect: Cardbox 0');
 		return x;
@@ -190,7 +190,7 @@ OverviewRow.prototype = {
 		let x = document.createElement('button');
 		$(x).addClass('silverRowed overviewListButton overviewAccordionButton');
 		$(x).html("📦➕ Wrong");
-		x.id = this.pare+"_rDiscard_"+this.data.quizid;
+		x.id = this.pare+"_rAddWrong_"+this.data.quizid;
 		$(x).prop('disabled', this.data.incorrect===0);
 		$(x).attr('title','Adds all incorrect responses to Cardbox 0');
 		return x;
