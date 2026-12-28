@@ -268,15 +268,58 @@ def test_rescheduled_mode_default_starts_lowest_and_spills(clock):
     assert list(quiz) == ["CB2", "CB4A", "CB4B"]
 
 
-def test_rescheduled_mode_does_not_release_words(clock, release_calls):
+def test_rescheduled_mode_empty_falls_back_to_normal_and_releases(clock, release_calls):
     clock.now = BASE
     rows = [("DUE1", -1, 1, BASE - 3600)]
     con = helpers.make_db(rows, cleared_until=BASE)
 
     quiz = questions(con, 0, 2, False, rescheduled=True)
 
-    assert quiz == {}
-    assert release_calls == []
+    assert quiz == {"DUE1": ["due1"]}
+    assert release_calls == [1]
+
+
+def test_rescheduled_mode_empty_falls_back_to_explicit_cardbox_order(clock):
+    clock.now = BASE
+    rows = [
+        ("DUE0", -1, 0, BASE - 7200),
+        ("DUE1", -1, 1, BASE - 3600),
+    ]
+    con = helpers.make_db(rows, cleared_until=BASE)
+
+    # Explicit cardbox 1 is prioritized, as in normal mode.
+    quiz = questions(con, 1, 2, True, rescheduled=True)
+
+    assert list(quiz) == ["DUE1", "DUE0"]
+
+
+def test_rescheduled_mode_empty_falls_back_to_backlog_rules(clock):
+    clock.now = BASE
+    rows = [
+        ("BACKLOG20", 2, 20, BASE - 100),
+        ("DUE1", -1, 1, BASE - 200),
+    ]
+    con = helpers.make_db(rows, cleared_until=BASE)
+
+    # Explicit cardbox at/above closet keeps normal backlog eligibility.
+    quiz = questions(con, 20, 2, True, rescheduled=True)
+
+    assert list(quiz) == ["BACKLOG20", "DUE1"]
+
+
+def test_rescheduled_mode_locked_diff6_alone_falls_back_to_normal(clock, release_calls):
+    clock.now = BASE
+    rows = [
+        ("LOCKED", 6, 0, BASE + DAY),
+        ("DUE1", -1, 1, BASE - 3600),
+    ]
+    con = helpers.make_db(rows, cleared_until=BASE)
+
+    quiz = questions(con, 0, 2, False, rescheduled=True)
+
+    # Locked diff6 rows are not served and do not count as rescheduled rows.
+    assert quiz == {"DUE1": ["due1"]}
+    assert release_calls == [1]
 
 
 # --- getQuestions(): absent vs explicit cardbox / rescheduled plumbing -------

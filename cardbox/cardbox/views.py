@@ -1173,9 +1173,11 @@ def getQuestionsFromCardbox (numNeeded, cardbox, questionLength=None, cardbox_re
                      f'cardbox={cardbox}, numNeeded={numNeeded}, rescheduled=True'):
       g.cur.execute(getCardsQry, queryParams)
       result = g.cur.fetchall()
-    allQuestions = [x[0] for x in result]
-    _attach_anagrams(quiz, allQuestions)
-    return quiz
+    if result:
+      allQuestions = [x[0] for x in result]
+      _attach_anagrams(quiz, allQuestions)
+      return quiz
+    # Empty rescheduled queue: fall through to the normal queue logic below.
 
   # Cardbox doesn't filter, it only prioritizes one cardbox over others.
   # If you specifically ask for a cardbox in the backlog, ignore backlogging.
