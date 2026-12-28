@@ -567,7 +567,7 @@ Invader.prototype = {
       ]);
     this.answerArea.addDOM('invadersWrapper');
     this.answerArea.setButtonText("Pause", "End");
-    let x = xerafin.config.colorAnswers.slice(0);
+    let x = xerafin.config.colorAnswers.dark.slice(0);
     x.shift();
     let colorTest= new ColorStrip({'width':'80%','colors':x});
     $('#colorStrip').append(colorTest.output());
@@ -600,7 +600,7 @@ function Invader(){
   this.answerArea = new AnswerArea(this);
   this.canvasIndent = 20;
   this.clearAnswersTimer = -1;
-  this.colorList = xerafin.config.colorAnswers;
+  this.colorList = xerafin.config.colorAnswers.dark;
   this.currentScore = 0;
   this.dailyHighScore = 0;
   this.explosions = [];

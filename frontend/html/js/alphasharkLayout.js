@@ -24,7 +24,7 @@ var AlphasharkLayout = (function () {
   var MAX_DPR = 3;
 
   // Five tiers: 1, 2, 3, 4, and 5+ solutions. Colors come from the existing
-  // quiz answer palette in core.xerafin.js (colorAnswers).
+  // dark quiz answer palette in core.xerafin.js (colorAnswers.dark).
   var TIER_COLORS = ['palegreen', 'khaki', 'salmon', 'plum', 'crimson'];
   var TIER_KEYS = ['one', 'two', 'three', 'four', 'five-plus'];
 

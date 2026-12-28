@@ -34,85 +34,19 @@ Config.prototype = {
     if (window.xerafinFeatures && window.xerafinFeatures.enabled('alphashark')) {
       this.activeApps.push(['Alphashark', 'initAlphashark', 'images/icons/alphashark.svg']);
     }
-    this.colorAnswers = [
-      "black", "azure", "plum", "palegreen", "yellowgreen", "khaki", "salmon",
-      "hotpink", "crimson", "magenta", "chocolate", "peachpuff", "mistyrose", "floralwhite"
-    ];
-    this.colorAnswersOld = [
-      "black", "azure", "mediumorchid", "palegreen", "yellowgreen", "khaki", "salmon", "hotpink",
-      "crimson", "magenta", "orange", "peachpuff", "mistyrose", "floralwhite",'white'
-    ];
-    this.showcase = [
-        {
-
-          'title':'What is Xerafin?',
-          'image':'images/xerafinNew.png',
-          'blurb':"Xerafin is an online study environment for word games.  The website is under constant development and designed with the concept of word study being a social activity that is both addictive and highly competitive!",
-          'layout':{'size':'70%'}
-        },
-        {
-          'title':"Will this work on my phone?",
-          'image':"images/showcase/mobile.png",
-          'blurb':"As long as you have internet access and a supported browser everything should work.  Xerafin adjusts its layout to your desktop, laptop, pad or phone and remains in sync with all of them.",
-          'layout':{'position':'top','size':'80%'}
-        },
-        {
-          'title':"Games: Subword Sloth",
-          'image':"images/showcase/Sloth.gif",
-          'blurb':"Find as many subanagrams as you can against the clock.  Review the answers and discover new words to add to your study routine.",
-          'layout':{'position':'top','size':'75%'},
-        },
-        {
-          'title':"So is it an app or a game?",
-          'image':"images/showcase/desktopShot.gif",
-          'blurb':"We like to think of it as both, attempting to combine the power of an app with the entertainment value of a game.  We also see Xerafin as a community, with many of our earliest users being familiar with each other from the tournament Scrabble scene.",
-          'layout':{'size':'100%'}
-        },
-
-      ];
-
-    this.privacyLinks = [
-      ['Back to Top','privTop'],
-      ['Last Update','privUpdate'],
-      ['Information We Collect','privCollect'],
-      ['Information You Provide','privProvide'],
-      ['Information We Collect When You Use Our Service','privWhen'],
-      ['How We Use Your Information','privUsage'],
-      ['How We Share Information','privShare'],
-      ['Legal Basis for Processing','privLegal'],
-      ['Third Party Services','privThird'],
-      ['Security','privSecurity'],
-      ['Data Retention','privData'],
-      ['Access','privAccess'],
-      ['GDPR','privGDPR'],
-      ['Your Choices','privChoices'],
-      ["Children's Information",'privChildren'],
-      ['Online Privacy Policy Only','privOnlinePriv'],
-      ['Modifications to This Policy','privPolicyUpdates'],
-      ['International Data Transfers','privInternational'],
-      ["Consent",'privConsent'],
-      ['Data Controller','privController']];
-    this.tosLinks = [
-      ['Top','tosTop'],
-      ['Last Update','tosLastUpdate'],
-      ['Preamble','tosPreamble'],
-      ['Your Account','tosAccount'],
-      ['Account Structure','tosStructure'],
-      ['Privacy Policy','tosPriv'],
-      ['Indemnity','tosIndem'],
-      ['Termination','tosTermin'],
-      ['License to Reproduce Content','tosRepro'],
-      ['Account Content','tosContent'],
-      ['Content Posted on Other Websites','tosOther'],
-      ['No Resale of Services','tosResale'],
-      ['Exposure to Content','tosExposure'],
-      ['Member Conduct','tosMemCond'],
-      ['Volunteers','tosVolunteer'],
-      ['Changes','tosChanges'],
-      ['Disclaimer of Warranties','tosWarr'],
-      ['Limitation of Liability','tosLimit'],
-      ['General Information','tosGeneral']
-    ];
+    // Shared palettes for Wall of Words and Cardbox Invaders. Invaders always
+    // uses the dark night-sky palette; Word Wall picks one from gWordwallTheme.
+    this.colorAnswers = {
+      dark: [
+        "black", "azure", "plum", "palegreen", "yellowgreen", "khaki", "salmon",
+        "hotpink", "crimson", "magenta", "chocolate", "peachpuff", "mistyrose", "floralwhite"
+      ],
+      light: [
+        "honeydew", "black", "darkviolet", "darkgreen", "olivedrab", "goldenrod",
+        "indianred", "crimson", "lightcoral", "chocolate", "darkorchid",
+        "darkslateblue", "darkslategrey", "indigo"
+      ]
+    };
     this.slogans = [
       'Enabling cardboxing on the can since 2016!',
       "That smell is your dinner burning..."
