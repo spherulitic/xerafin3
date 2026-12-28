@@ -11,7 +11,7 @@ ContainerName=quiz
 Image=x-quiz:latest
 
 # Liveness probe against the unauthenticated /health route.
-HealthCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"
+HealthCmd=python3 /app/healthcheck.py
 HealthInterval=30s
 HealthTimeout=5s
 HealthRetries=3
