@@ -12,6 +12,14 @@ PartOf=xerafin.target
 ContainerName=lexicon
 Image=x-lexicon:latest
 
+# Liveness probe against the unauthenticated /health route.
+HealthCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=15s
+HealthOnFailure=kill
+
 EnvironmentFile=%h/.config/xerafin3/mongo.env
 
 # Network settings for service discovery
