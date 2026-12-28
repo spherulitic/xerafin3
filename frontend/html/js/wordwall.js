@@ -468,10 +468,11 @@ function Wordwall() {
   this.INVW = 60; // default
   this.INVH = 60; // default
 
-  if (Number(localStorage.gWordwallTheme == 0))  {
-    this.COLOR_LIST = [ "black", "azure", "plum", "palegreen", "yellowgreen", "khaki", "salmon", "hotpink", "crimson", "magenta", "chocolate", "peachpuff", "mistyrose", "floralwhite" ] // maximum number of anagrams is 13
-  } else if (Number(localStorage.gWordwallTheme == 1)) {
-    this.COLOR_LIST = [ "honeydew", "black", "darkviolet", "darkgreen", "olivedrab", "goldenrod", "indianred", "crimson", "lightcoral", "chocolate", "darkorchid", "darkslateblue", "darkslategrey", "indigo"]
+  var theme = Number(localStorage.gWordwallTheme);
+  if (theme === 0) {
+    this.COLOR_LIST = xerafin.config.colorAnswers.dark;
+  } else if (theme === 1) {
+    this.COLOR_LIST = xerafin.config.colorAnswers.light;
   }
 
   this.gameState = "menu"; // "menu", "active", "inactive"
@@ -908,10 +909,11 @@ function Wordwall() {
 
 
   ctx.lineWidth = "2";
-  if (Number(localStorage.gWordwallTheme == 0)) {
+  var theme = Number(localStorage.gWordwallTheme);
+  if (theme === 0) {
       ctx.strokeStyle = "white";
     ctx.fillStyle = "black";
-  } else if (Number(localStorage.gWordwallTheme == 1)) {
+  } else if (theme === 1) {
       ctx.strokeStyle = "black";
     ctx.fillStyle = "honeydew"; }
         ctx.beginPath();

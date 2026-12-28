@@ -189,22 +189,6 @@ function once(fn, context) {
   };
 }
 <!------------------------------------------------------------------------------------------------------------->
-async function getUnloggedStats() {
-    try {
-        const response = await fetchWithAuth('getAllTimeStats', { method:'POST'});
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-        const { users, questions } = await response.json();
-        const average = Math.ceil(Number(questions) / Number(users));
-
-        $('#Area1').html(`<div>Since <span style='font-weight:bold;'>11/10/2016</span>, <span style='font-weight:bold;'>${users}</span> Xerafin users have answered <span style='font-weight:bold;'>${questions}</span> alphagrams. That's an average of <span style='font-weight:bold;'>${average}</span> per user!</div>`);
-
-    } catch (error) {
-        console.error('Error fetching stats:', error);
-        alert(`Error: ${error.message}`);
-      }
-    }
-<!------------------------------------------------------------------------------------------------------------->
     function URLExists(url) {
       var http = new XMLHttpRequest();
       http.open('HEAD', url, false);
@@ -427,10 +411,6 @@ function appendDebugLog(input){
     <div id="unlogged" class="row" style="">
       <div class="col-xs-12 col-sm-7 col-md-8">
         <div class="row">
-          <div id='middleAreaHome' class="col-xs-12 col-sm-12 col-md-6">
-            <div class="well frontPage" id="Area5" style="width:100%;text-align: center;visibility:hidden;">
-            </div>
-          </div>
           <div id='leftAreaHome' class="col-xs-12 col-sm-12 col-md-6">
             <div class="well frontPage" id="Area2" style="width:100%;text-align: center;">
               <div id="logoWrapper" style="width:100%;margin-bottom:10px;"><img src="images/xerafinNew.png" style="height:80px"></div>
@@ -446,21 +426,12 @@ function appendDebugLog(input){
               <div id="logProgress" class="logProgress"></div>
               <div id="adminNote" class="logProgress" style="font-size:0.8em"><hr>Redirecting to Xerafin login ... </div>
               <div id="logHint" style="width:100%;visibility:hidden;margin:auto 5px;padding:5px;text-align:left;background: #bbbb44;color:#444444"></div>
-              <hr>
-              <div id="privacy"><a onclick="showPrivacy()">Privacy</a>&nbsp;-&nbsp;<a onclick="showToS()">Terms</a></div>
-            </div>
-          </div>
-        </div>
-      </div>
-        <div id='rightAreaHome' class="col-xs-12 col-sm-5 col-md-4">
-        <div class="well frontPage" id="Area1" style="width: 100%; visibility: hidden;"></div>
-          <div class="well frontPage" id="Area4" style="width:100%;visibility: hidden;">
-            <div style='text-align:center;margin:auto;width:100%;'>
             </div>
           </div>
         </div>
       </div>
     </div>
+  </div>
   </div>
   </div>
 </body>
