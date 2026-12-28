@@ -487,9 +487,12 @@ def getUserData(uuidList):
      Returns a list of dicts
      [ {"userid": uuid, "name": name, "photo": photo}, { .... } ]
    '''
+  if not uuidList:
+    return []
 
   url = 'http://login:5000/getUserNamesAndPhotos'
-  resp = xu.check401(requests.get(url, headers=g.headers, json={"userList": uuidList})).json()
+  headers = {**g.headers, 'X-Caller-Service': 'stats'}
+  resp = xu.check401(requests.get(url, headers=headers, json={"userList": uuidList})).json()
   return resp
 
 def get_users_by_period(period: str, con) -> int:
