@@ -90,3 +90,4 @@ so read the value from `SHOW CREATE TABLE` instead.
 | `001_blank_quiz_type.sql` | #813 | prod | 2026-11-20 | Applied twice (idempotent); type 8 and sub_ids 22/23 verified; AUTO_INCREMENT 24 |
 | `002_add_leaderboard_datestamp_index.sql` | #100 | dev snapshot | 2026-12-19 | Applied twice (idempotent); `SHOW INDEX` confirms `idx_datestamp` on `dateStamp`; prod pending manual apply before merge |
 | `003_add_quiz_detail_recency_index.sql` | #747 | dev + prod | pending | Apply before/with the #747 deploy; verify `idx_user_detail_last_answered` on `quiz_user_detail` |
+| `004_chat_utf8mb4.sql` | #770 | prod | pending | Apply as an admin/root account before/with the #770 deploy; verify all four string columns are `utf8mb4_general_ci` and a 4-byte emoji insert succeeds |

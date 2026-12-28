@@ -24,12 +24,12 @@ DROP TABLE IF EXISTS `chat`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `chat` (
   `chat_id` bigint NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  `userid` varchar(50) DEFAULT NULL,
+  `userid` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `timeStamp` bigint DEFAULT NULL,
-  `message` varchar(1000) DEFAULT NULL,
-  `milestoneType` varchar(50) DEFAULT NULL,
-  `milestoneOf` varchar(50) DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `message` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `milestoneType` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `milestoneOf` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 

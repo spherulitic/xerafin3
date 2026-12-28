@@ -4,9 +4,11 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	mysql "github.com/go-sql-driver/mysql"
 )
 
 const (
@@ -166,6 +168,55 @@ func TestInsertChatError(t *testing.T) {
 	}
 	if !errors.Is(err, boom) || !regexp.MustCompile(`InsertChat`).MatchString(err.Error()) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestBuildDSNPinsUTF8MB4AndEscapesCredentials(t *testing.T) {
+	dsn := buildDSN("chat", "p@ss/w:o?rd", "mysql.example", "3307", "chat")
+	cfg, err := mysql.ParseDSN(dsn)
+	if err != nil {
+		t.Fatalf("ParseDSN(%q): %v", dsn, err)
+	}
+	if cfg.User != "chat" || cfg.Passwd != "p@ss/w:o?rd" {
+		t.Errorf("credentials = %q / %q", cfg.User, cfg.Passwd)
+	}
+	if cfg.Net != "tcp" || cfg.Addr != "mysql.example:3307" || cfg.DBName != "chat" {
+		t.Errorf("target = %q %q %q", cfg.Net, cfg.Addr, cfg.DBName)
+	}
+	if !cfg.ParseTime {
+		t.Error("ParseTime = false, want true")
+	}
+	if cfg.Collation != "utf8mb4_general_ci" {
+		t.Errorf("Collation = %q, want utf8mb4_general_ci", cfg.Collation)
+	}
+	if !strings.Contains(dsn, "charset=utf8mb4") {
+		t.Errorf("dsn = %q, want explicit charset=utf8mb4", dsn)
+	}
+}
+
+func TestInsertChatUnstorableErrors(t *testing.T) {
+	for _, code := range []uint16{1366, 3988, 1406} {
+		database, mock := newMockDB(t)
+		mock.ExpectExec(regexp.QuoteMeta(insertChatQuery)).
+			WithArgs("u1", int64(1), "😀", nil, nil).
+			WillReturnError(&mysql.MySQLError{Number: code, Message: "cannot store"})
+
+		err := database.InsertChat(Chat{UserID: "u1", TimeStamp: 1, Message: "😀"})
+		if !errors.Is(err, ErrUnstorableText) {
+			t.Errorf("code %d: err = %v, want ErrUnstorableText", code, err)
+		}
+	}
+}
+
+func TestInsertChatOtherMySQLErrorIsNotUnstorable(t *testing.T) {
+	database, mock := newMockDB(t)
+	mock.ExpectExec(regexp.QuoteMeta(insertChatQuery)).
+		WithArgs("u1", int64(1), "hello", nil, nil).
+		WillReturnError(&mysql.MySQLError{Number: 1062, Message: "duplicate"})
+
+	err := database.InsertChat(Chat{UserID: "u1", TimeStamp: 1, Message: "hello"})
+	if errors.Is(err, ErrUnstorableText) {
+		t.Errorf("err = %v, should not be ErrUnstorableText", err)
 	}
 }
 

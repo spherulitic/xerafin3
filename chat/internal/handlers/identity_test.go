@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -394,6 +395,84 @@ func TestSubmitSystemChatMilestoneWithoutExpire(t *testing.T) {
 	}
 	if len(store.inserted) != 1 || !store.inserted[0].MilestoneOf.Valid {
 		t.Errorf("inserted = %+v", store.inserted)
+	}
+}
+
+func TestSubmitChatRejectsTooLongMessage(t *testing.T) {
+	store := &fakeChatStore{}
+	h, appended := setupHandler(t, store, "secret")
+	body := `{"chatText":"` + strings.Repeat("a", 1001) + `"}`
+	rec := httptest.NewRecorder()
+	h.submitChat(rec, chatRequest("/submitChat", body, nil))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (%s)", rec.Code, rec.Body.String())
+	}
+	if got := responseJSON(t, rec)["error"]; got != "chat message exceeds 1000 characters" {
+		t.Errorf("error = %q", got)
+	}
+	if len(store.inserted) != 0 || appended.calls != 0 {
+		t.Errorf("rejected message had side effects: insert=%d append=%d",
+			len(store.inserted), appended.calls)
+	}
+}
+
+func TestSubmitSystemChatRejectsTooLongMessage(t *testing.T) {
+	store := &fakeChatStore{}
+	h, appended := setupHandler(t, store, "secret")
+	body := `{"account":"xerafin","chatText":"` + strings.Repeat("😀", 1001) + `"}`
+	rec := httptest.NewRecorder()
+	h.submitSystemChat(rec, chatRequest("/submitSystemChat", body, map[string]string{
+		"X-Internal-Token": "secret",
+	}))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (%s)", rec.Code, rec.Body.String())
+	}
+	if got := responseJSON(t, rec)["error"]; got != "chat message exceeds 1000 characters" {
+		t.Errorf("error = %q", got)
+	}
+	if len(store.inserted) != 0 || appended.calls != 0 {
+		t.Errorf("rejected system message had side effects: insert=%d append=%d",
+			len(store.inserted), appended.calls)
+	}
+}
+
+func TestSubmitChatUnstorableTextReturns400(t *testing.T) {
+	store := &fakeChatStore{
+		insertErr: fmt.Errorf("InsertChat: %w: mysql 3988", db.ErrUnstorableText),
+	}
+	h, appended := setupHandler(t, store, "secret")
+	rec := httptest.NewRecorder()
+	h.submitChat(rec, chatRequest("/submitChat", `{"chatText":"hello"}`, nil))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (%s)", rec.Code, rec.Body.String())
+	}
+	if got := responseJSON(t, rec)["error"]; got != "chat message could not be stored" {
+		t.Errorf("error = %q", got)
+	}
+	if appended.calls != 0 {
+		t.Errorf("appended %d times after rejected insert", appended.calls)
+	}
+}
+
+func TestSubmitSystemChatUnstorableTextReturns400(t *testing.T) {
+	store := &fakeChatStore{
+		insertErr: fmt.Errorf("InsertChat: %w: mysql 1406", db.ErrUnstorableText),
+	}
+	h, _ := setupHandler(t, store, "secret")
+	body := `{"account":"xerafin","chatText":"hello"}`
+	rec := httptest.NewRecorder()
+	h.submitSystemChat(rec, chatRequest("/submitSystemChat", body, map[string]string{
+		"X-Internal-Token": "secret",
+	}))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (%s)", rec.Code, rec.Body.String())
+	}
+	if got := responseJSON(t, rec)["error"]; got != "chat message could not be stored" {
+		t.Errorf("error = %q", got)
 	}
 }
 

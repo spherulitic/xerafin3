@@ -122,11 +122,21 @@ function startChat () {
     //  $('#chatBox').find('div, span, script, table, tr, td, th, tbody, thead, tfoot').replaceWith(function() { return $(this).contents(); });
     //  $('#chatBox').find('img').css('height','25px');
     //});
+    var chatSubmitting = false;
     chatBox.addEventListener("keypress", function(e) {
-        if (e.which === 13 && $(this).val().trim()) {
-           var chatContent = parseEmoji($(this).val());
-           submitChat(chatContent);
-           $(this).val("");
+        if (e.which === 13 && !chatSubmitting && $(this).val().trim()) {
+           var chatInput = $(this);
+           var rawText = chatInput.val();
+           var chatContent = parseEmoji(rawText);
+           chatSubmitting = true;
+           submitChat(chatContent).then(function(result) {
+              chatSubmitting = false;
+              if (result.ok && chatInput.val() === rawText) {
+                chatInput.val("");
+              }
+           }, function() {
+              chatSubmitting = false;
+           });
         } });
     $('#chatBox').keypress("m",function(e) {
       if(e.ctrlKey)
@@ -433,10 +443,16 @@ function submitChat(message) {
           return { ok: false, status: 400, error: error };
         });
       }
-      throw new Error(`HTTP ${response.status}`);
+      var statusText = typeof response.status === "number"
+        ? "HTTP " + response.status
+        : "request failed";
+      showChatNotice("Your message was not sent (" + statusText + ")");
+      console.error("Error submitting chat:", statusText);
+      return { ok: false, status: response.status };
    })
    .catch(function (error) {
       console.error("Error submitting chat:", error);
+      showChatNotice("Your message was not sent (network error)");
       return { ok: false };
    });
 }
