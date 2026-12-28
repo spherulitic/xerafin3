@@ -203,3 +203,46 @@ def test_metaranks_finduser_ranks_in_sql(monkeypatch, identity):
     find_sql = next(sql for sql in executed if "SELECT rnk, date FROM" in sql)
     assert "ORDER BY total DESC, date ASC, userid ASC" in find_sql
     assert "WHERE userid='my-uuid'" in find_sql
+
+
+@pytest.mark.parametrize("weekday", range(7))
+def test_metaranks_weekday_compare_accepts_date_and_datetime(weekday):
+    """#946: weekday rows arrive from MySQL as date; Tuesday used to raise."""
+    today = datetime.date.today()
+    row_date = today - datetime.timedelta(days=(today.weekday() - weekday) % 7)
+    rank = object.__new__(views.Metaranks)
+    rank.period = views.DAYS[weekday]
+
+    assert rank.compareDateWithCurrent(row_date) == (row_date == today)
+    assert rank.compareDateWithCurrent(
+        datetime.datetime.combine(row_date, datetime.time(9, 30))
+    ) == (row_date == today)
+
+
+def test_metaranks_daily_compare_accepts_datetime():
+    """A datetime input should not be compared directly against a date."""
+    today = datetime.date.today()
+    noon = datetime.datetime.combine(today, datetime.time(12))
+    rank = object.__new__(views.Metaranks)
+    rank.period = "daily"
+
+    assert rank.compareDateWithCurrent(noon) is True
+    assert rank.compareDateWithCurrent(noon - datetime.timedelta(days=1)) is False
+
+
+def test_metaranks_tuesday_rankings_accept_tuesday_date(monkeypatch, identity):
+    """#946: a Tuesday row from MySQL is a date, not a datetime."""
+    tuesday = datetime.date(2026, 12, 22)
+    run, _ = recording_run([
+        ("SELECT COUNT(userid) FROM", [(30,)]),
+        ("SELECT rnk, date FROM", [(1, tuesday)]),
+        ("LIMIT", [(5, tuesday, MY_UUID)]),
+    ])
+    monkeypatch.setattr(views.Metaranks, "runQuery", run)
+    monkeypatch.setattr(views, "getUserData", lambda uuids: [])
+
+    rankings = views.Metaranks({"timeframe": "tuesday", "displayType": 2}).getRankings()
+
+    assert rankings["period"] == "tuesday"
+    assert rankings["myRank"] == 1
+    assert rankings["rankings"][0]["date"] == "22 Dec 2026"

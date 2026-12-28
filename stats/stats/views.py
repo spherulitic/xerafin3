@@ -11,7 +11,6 @@ import jwt
 import time
 from typing import Dict, Any, Tuple, Optional
 from flask import request, jsonify, g
-from dateutil.relativedelta import relativedelta, MO
 import traceback
 import xerafinUtil.xerafinUtil as xu
 from stats import app
@@ -1351,22 +1350,16 @@ class Metaranks():
 
   def compareDateWithCurrent(self, dateIn):
     now = datetime.now()
+    if isinstance(dateIn, datetime):
+      dateIn = dateIn.date()
     if self.period in DAYS:
-      # if the date isn't a Monday, grab the previous Monday at 12 pm
-      delta = relativedelta(weekday=MO(-1), hour=12, minute=0, second=0, microsecond=0)
-      if dateIn.weekday() != 1:
-        x = dateIn + delta
-      else:
-        x = dateIn
-      if now.weekday() != 1:
-        lastMonday = now + delta
-      else:
-        lastMonday = now
-      return (datetime.date(x) == datetime.date(lastMonday)) and (dateIn.weekday() == now.weekday())
+      # Rows are already filtered to the requested weekday, so the best row
+      # is current only when it is from today.
+      return dateIn == now.date()
     if self.period in MONTHS + ["monthly"]:
       return now.month == dateIn.month and now.year == dateIn.year
     if self.period == "daily":
-      return datetime.date(now) == dateIn
+      return now.date() == dateIn
     if self.period == "weekly":
       return now.isocalendar().week == dateIn.isocalendar().week and now.year == dateIn.year
     if self.period == "yearly":
