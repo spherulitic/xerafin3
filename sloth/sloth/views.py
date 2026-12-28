@@ -469,9 +469,13 @@ def getUserAttributes(user_list):
      Returns a list of dictionaries
      [ {"userid": uuid, "name": name, "photo": photo}, { .... } ]
   '''
+  if not user_list:
+    return []
+
   try:
+    headers = {**g.headers, 'X-Caller-Service': 'sloth'}
     response = xu.check401(requests.post('http://login:5000/getUserNamesAndPhotos',
-                   headers=g.headers,
+                   headers=headers,
                    json={'userList': user_list},
                    timeout=10))
     if response.status_code == 200:

@@ -269,7 +269,11 @@ def getUserNamesAndPhotos():
     uuidList = set(params.get('userList', []))
 
     if not uuidList:
-      app.logger.warning("Empty userList received")
+      caller = request.headers.get('X-Caller-Service', 'unknown')
+      user_agent = request.headers.get('User-Agent', 'unknown')
+      app.logger.warning(
+          "Empty userList received: user=%s ua=%s caller=%s",
+          g.uuid, user_agent, caller)
       return jsonify(result)
 
     keycloak_admin = getKeycloakAdmin()

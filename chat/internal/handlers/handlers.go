@@ -38,6 +38,7 @@ type Handler struct {
 var (
 	fetchUserInfoFn      = fetchUserInfo
 	fetchLoggedInUsersFn = fetchLoggedInUsers
+	resetSpoolFn         = spool.Reset
 	appendToUsersFn      = spool.AppendToUsers
 	nowFn                = time.Now
 )
@@ -124,7 +125,7 @@ func (h *Handler) getChatsInit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Reset the user's spool file for this session
-	if err := spool.Reset(uuid); err != nil {
+	if err := resetSpoolFn(uuid); err != nil {
 		slog.Error("failed to reset spool file", "uuid", uuid, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "spool error"})
 		return
@@ -144,10 +145,13 @@ func (h *Handler) getChatsInit(w http.ResponseWriter, r *http.Request) {
 		userIDs = append(userIDs, c.UserID)
 	}
 
-	userInfoMap, err := fetchUserInfoFn("http://login:5000/getUserNamesAndPhotos", userIDs, headers)
-	if err != nil {
-		slog.Info("failed to fetch user info", "err", err)
-		// Non-fatal — we continue with nil photo/name
+	var userInfoMap map[string]*UserInfo
+	if len(userIDs) > 0 {
+		userInfoMap, err = fetchUserInfoFn("http://login:5000/getUserNamesAndPhotos", userIDs, headers)
+		if err != nil {
+			slog.Info("failed to fetch user info", "err", err)
+			// Non-fatal — we continue with nil photo/name
+		}
 	}
 
 	// Build the response messages
@@ -522,6 +526,10 @@ func normalizePhoto(photo interface{}) *string {
 // fetchUserInfo calls the login service to get names and photos for a list of userIDs.
 // Returns a map keyed by userid for O(1) lookup.
 func fetchUserInfo(url string, userIDs []string, headers map[string]string) (map[string]*UserInfo, error) {
+	if len(userIDs) == 0 {
+		return map[string]*UserInfo{}, nil
+	}
+
 	body, _ := json.Marshal(map[string]any{"userList": userIDs})
 	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(string(body)))
 	if err != nil {
@@ -531,6 +539,7 @@ func fetchUserInfo(url string, userIDs []string, headers map[string]string) (map
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	req.Header.Set("X-Caller-Service", "chat")
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := http.DefaultClient.Do(req)
@@ -574,6 +583,7 @@ func fetchLoggedInUsers(url string, headers map[string]string) ([]string, error)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	req.Header.Set("X-Caller-Service", "chat")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
