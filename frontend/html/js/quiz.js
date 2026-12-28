@@ -135,13 +135,31 @@ class QuizList {
 
 } // end class
 
+// Bounded backoff while a Quiz waits for newQuiz (or an in-flight getQuestions).
+const QUIZ_LOAD_WAIT_INITIAL_MS = 30;
+const QUIZ_LOAD_WAIT_MAX_MS = 1000;
+const QUIZ_LOAD_WAIT_MAX_ATTEMPTS = 20;
+
 class Quiz {
   constructor(submitStrict=true, isCardbox=true, blankQuiz=false, quizid=-1) {
 
     var self = this;
     this.initialized = false;
+    this.initFailed = false;
+    this.initError = null;
     this.quizName = "";
     this.lastQuestion = null;
+    this.questions = [ ];
+    this.questionsLoaded = 0;
+    this.submitStrict = submitStrict;
+    this.isCardbox = isCardbox;
+    this.quizid = quizid;
+    this.blankQuiz = blankQuiz;
+    this.hasHTTPError = false;
+    this.eof = false;
+    this.loadWaitTimer = null;
+    this.loadWaitNumQ = 0;
+    this.loadWaitAttempts = 0;
     /** AJaX call to get questions **/
     var d = {
   cardbox: localStorage.cardboxCurrent,
@@ -152,45 +170,83 @@ class Quiz {
     fetchWithAuth("newQuiz", {method:"POST",body:JSON.stringify(d)})
       .then(response => { if (!response.ok) { throw new Error(`HTTP ${response.status}`);}
                           return response.json(); })
-      .then(responseData => { this.initialized = true;
+      .then(responseData => {
+              this.initialized = true;
               this.quizName = responseData.quizName;
               gUpdateCardboxScores(responseData, 0);
+              this.initFailed = false;
+              this.initError = null;
+              this.hasHTTPError = false;
+              this.resumePendingLoad();
               })
       .catch(error => {
                console.error("Error initializing newQuiz:", error);
+               this.initFailed = true;
+               this.initError = error;
+               this.hasHTTPError = true;
+               this.clearLoadWait();
+               if (typeof appendDebugLog === 'function') {
+                 appendDebugLog("Quiz Init -> Http Error: " +
+                   (error && error.message ? error.message : error));
+               }
               });
-
-    this.questions = [ ];
-    this.questionsLoaded = 0;
-    this.submitStrict = submitStrict;
-    this.isCardbox = isCardbox;
-    this.quizid = quizid;
-    this.blankQuiz = blankQuiz;
-  this.hasHTTPError = false;
-    this.eof = false;
    }
 
    setSubmitStrict(val) {
      // does a wrong guess cause the word to be autosubmitted as "wrong" by default?
      this.submitStrict = val; }
 
+  clearLoadWait() {
+    if (typeof this.loadWaitTimer !== 'undefined' && this.loadWaitTimer !== null) {
+      clearTimeout(this.loadWaitTimer);
+    }
+    this.loadWaitTimer = null;
+    this.loadWaitNumQ = 0;
+  }
+
+  resumePendingLoad() {
+    if (typeof this.loadWaitTimer !== 'undefined' && this.loadWaitTimer !== null) {
+      clearTimeout(this.loadWaitTimer);
+      this.loadWaitTimer = null;
+    }
+    const pendingNumQ = this.loadWaitNumQ || 0;
+    this.loadWaitNumQ = 0;
+    this.loadWaitAttempts = 0;
+    if (pendingNumQ > 0) {
+      this.loadQuestions(pendingNumQ);
+    }
+  }
+
   retryLoad(code, numQ){
     this.hasHTTPError = true;
     appendDebugLog("Load Quiz -> Http Error Code: "+code);
+    if (typeof this.loadErrorTimeout !== 'undefined') {
+      clearTimeout(this.loadErrorTimeout);
+    }
     this.loadErrorTimeout = setTimeout(Quiz.prototype.loadQuestions.bind(this, numQ),(Number(code) === 0) ? 3000 : 10000);
   }
 
   loadQuestions(numQ) {
-    if (this.loadErrorTimeout!=='undefined'){clearTimeout(this.loadErrorTimeout);}
+    if (typeof this.loadErrorTimeout !== 'undefined') {
+      clearTimeout(this.loadErrorTimeout);
+      this.loadErrorTimeout = undefined;
+    }
      // cardboxSent: boolean, are we restricting by cardbox?
      // cardboxCurrent: number, which cardbox to select from
-    let self = this;
-    if (numQ>0) {
-      if(this.initialized || this.hasHTTPError) {
+    if (!(numQ > 0)) { return; }
+    if (this.initFailed) {
+      this.clearLoadWait();
+      this.hasHTTPError = true;
+      return;
+    }
+    if(this.initialized || this.hasHTTPError) {
+        if ((this.loadWaitNumQ || 0) > numQ) { numQ = this.loadWaitNumQ; }
+        this.clearLoadWait();
+        this.loadWaitAttempts = 0;
         this.initialized = false;  // only one loadQuestions call out at a time
         let d = { numQuestions: numQ,
-          quizid: self.quizid,
-          isCardbox: self.isCardbox,
+          quizid: this.quizid,
+          isCardbox: this.isCardbox,
           lock: true
         };
         // Read at request time so changing the Questions Due dropdown also
@@ -199,7 +255,7 @@ class Quiz {
           d.rescheduled = true;
         }
         let requestedCardbox;
-        if (self.isCardbox && getBool(localStorage.cardboxSent)) {
+        if (this.isCardbox && getBool(localStorage.cardboxSent)) {
           requestedCardbox = localStorage.cardboxCurrent;
           d.cardbox = requestedCardbox;
         }
@@ -238,15 +294,42 @@ class Quiz {
                   }
                 }
                 this.initialized = true;
+                this.resumePendingLoad();
               })
         .catch(error => { console.error("Error getting question:", error);
                           this.questionsLoaded = -1;
+                          if ((this.loadWaitNumQ || 0) > numQ) { numQ = this.loadWaitNumQ; }
+                          this.clearLoadWait();
                           this.retryLoad(400, numQ);
                         });
     }
     else {
-      setTimeout(function() { self.loadQuestions(numQ); }, 30); } // end if initialized
-    } // end if numQ > 0
+      // Waiting for newQuiz initialization: one tracked timer per Quiz, with
+      // bounded exponential backoff. Concurrent callers share the wait.
+      if (typeof this.loadWaitTimer !== 'undefined' && this.loadWaitTimer !== null) {
+        if (numQ > (this.loadWaitNumQ || 0)) { this.loadWaitNumQ = numQ; }
+        return;
+      }
+      const attempts = this.loadWaitAttempts || 0;
+      if (attempts >= QUIZ_LOAD_WAIT_MAX_ATTEMPTS) {
+        this.initFailed = true;
+        this.initError = new Error("Timed out waiting for newQuiz initialization");
+        this.hasHTTPError = true;
+        return;
+      }
+      if (numQ > (this.loadWaitNumQ || 0)) { this.loadWaitNumQ = numQ; }
+      const delay = Math.min(
+        QUIZ_LOAD_WAIT_INITIAL_MS * Math.pow(2, attempts),
+        QUIZ_LOAD_WAIT_MAX_MS);
+      this.loadWaitAttempts = attempts + 1;
+      const self = this;
+      this.loadWaitTimer = setTimeout(function() {
+        self.loadWaitTimer = null;
+        const pendingNumQ = self.loadWaitNumQ;
+        self.loadWaitNumQ = 0;
+        self.loadQuestions(pendingNumQ);
+      }, delay);
+    } // end if initialized
   }
 
   createQuestion(d) {

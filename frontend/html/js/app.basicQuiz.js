@@ -268,6 +268,13 @@ BasicQuiz.prototype = {
       }
       return true;
     }
+    if (this.quiz.initFailed && this.quiz.hasHTTPError){
+      if (!this.hasHTTPError){
+        basicQuizUI.update('STA_SET_CST',"Connection Error Fetching Next Question");
+        this.hasHTTPError = true;
+      }
+      return true;
+    }
     if (this.quiz.questionsLoaded==-1 && this.quiz.hasHTTPError){
       //appendDebugLog("HTTP ERROR Quiz Object: "+this.quiz.hasHTTPError);
       if (!this.hasHTTPError){
@@ -292,7 +299,9 @@ BasicQuiz.prototype = {
         basicQuizUI.update('INP_LOK_STA');
         //
       }
-      this.updatedTimer = setTimeout(BasicQuiz.prototype.updateCheck.bind(this),100);
+      if (!this.quiz.initFailed) {
+        this.updatedTimer = setTimeout(BasicQuiz.prototype.updateCheck.bind(this),100);
+      }
     }
   },
   markCorrect: function(){
@@ -384,7 +393,7 @@ BasicQuiz.prototype = {
       if (this.quiz.eof) {
         basicQuizUI.update('STA_UPD_SRC',{'id':this.quizid,'eof':this.quiz.eof});
       }
-      else {
+      else if (!this.quiz.initFailed) {
         this.drawReady = setTimeout(BasicQuiz.prototype.populateQuestion.bind(this),30);
       }
     }
@@ -464,7 +473,7 @@ BasicQuiz.prototype = {
       this.quiz.loadQuestions(1);
       this.populateUI();
     }
-    else {
+    else if (!this.quiz.initFailed) {
       this.drawReady = setTimeout(BasicQuiz.prototype.initQuestion.bind(this),20);
     }
   },
@@ -475,7 +484,7 @@ BasicQuiz.prototype = {
       //basicQuizUI.update('STA_SET_CST',"Populating Question...");
       this.populateQuestion();
     }
-    else {
+    else if (!this.quiz.initFailed) {
       this.drawReady = setTimeout(BasicQuiz.prototype.populateUI.bind(this),30);
     }
   },
