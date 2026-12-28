@@ -307,7 +307,7 @@ function generateCardboxSettings(){
       ['a2a1a','span','','prefClosetS1','a2a1','Xerafin will give you words that are due in order from cardbox 0 through cardbox '],
       ['a2a2','div','prefPar','prefClosetStatus','a2a',''],
       ['a2a2a','span','','prefClosetStatusS1','a2a2','Then it will give you words scheduled in the near future. For each hour you work ahead, it will give you 10 words which are overdue in cardbox '],
-      ['a2a2b','span','','prefClosetValue','a2a2',parseInt(prefs.closet)+1],
+      ['a2a2b','span','','prefClosetValue','a2a2',closetStatusValue(prefs.closet)],
       ['a2a2c','span','','prefClosetStatusS2','a2a2',' or higher.'],
       ['a2a25','div','prefPar','prefNewWordCardbox','a2a',''],
       ['a2a25a','span','','prefNewWordCardboxS1','a2a25','New words start in cardbox '],
@@ -332,10 +332,10 @@ function generateCardboxSettings(){
   gSetInputSize('newWordsAtOnceInput',3,3);
   gSetInputSize('cb0maxInput',4,4);
   generateSchedInfo(prefs.schedVersion);
-  var opt=new Array();
-  for (var x=1;x<21;x++) {opt.push([x.toString(),x]);}
+  var opt=closetOptions();
   gGenerateListBox("prefClosetInput",opt,'prefCloset','');
   $('#prefClosetInput').val(Number(prefs.closet));
+  prefsChangeCloset($('#prefClosetInput').val());
   $('#prefClosetInput').on('change',function(e){prefsChangeCloset(this.value);});
   var newWordCardboxOpt=new Array();
   for (var x=0;x<13;x++) {newWordCardboxOpt.push([x.toString(),x]);}
@@ -824,8 +824,32 @@ function setPrefs() {
   });
 }
 
+var CLOSET_OFF = 100;
+
+function isClosetOff(c) {
+  return Number(c) === CLOSET_OFF;
+}
+
+function closetOptions() {
+  var opt=new Array();
+  for (var x=1;x<21;x++) {opt.push([x.toString(),x]);}
+  opt.push(['Off',CLOSET_OFF]);
+  return opt;
+}
+
+function closetStatusValue(c) {
+  return isClosetOff(c) ? 'Off' : String(parseInt(c)+1);
+}
+
 function prefsChangeCloset(c) {
- $('#prefClosetValue').html(parseInt(c)+1);
+  if (isClosetOff(c)) {
+    $('#prefClosetS1').html('Xerafin will give you words that are due in order from cardbox 0 onward, with the closet turned off.');
+    $('#prefClosetStatus').hide();
+  } else {
+    $('#prefClosetS1').html('Xerafin will give you words that are due in order from cardbox 0 through cardbox ');
+    $('#prefClosetStatus').show();
+  }
+  $('#prefClosetValue').html(closetStatusValue(c));
 }
 
 function prefsChangeNewWordCardbox(c) {
