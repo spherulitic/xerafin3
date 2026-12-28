@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/xerafin/chat/internal/auth"
 	"github.com/xerafin/chat/internal/db"
@@ -246,12 +247,19 @@ func (h *Handler) getChats(w http.ResponseWriter, r *http.Request) {
 // '/', '!' or '?'. It deliberately allows '<3' and 'a < b'.
 var tagLikeChatText = regexp.MustCompile(`<(?:[A-Za-z/!?])`)
 
-// validateChatText rejects tag-like markup in a submitted message. Rendering
-// never interprets HTML (the client treats chat text as text), so this is
-// defence in depth that keeps new rows clean.
+// maxChatRunes matches the varchar(1000) character limit on chat.message.
+const maxChatRunes = 1000
+
+// validateChatText rejects tag-like markup and text that would not fit the
+// chat.message column. Rendering never interprets HTML (the client treats chat
+// text as text), so the markup check is defence in depth that keeps new rows
+// clean. Count runes, not bytes, because MySQL counts characters.
 func validateChatText(text string) error {
 	if tagLikeChatText.MatchString(text) {
 		return errors.New("chat message may not contain HTML")
+	}
+	if utf8.RuneCountInString(text) > maxChatRunes {
+		return errors.New("chat message exceeds 1000 characters")
 	}
 	return nil
 }
@@ -289,7 +297,7 @@ func (h *Handler) submitChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := validateChatText(chatText); err != nil {
-		slog.Warn("submitChat rejected markup", "userid", uuid)
+		slog.Warn("submitChat rejected text", "userid", uuid, "reason", err.Error())
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -366,8 +374,8 @@ func (h *Handler) submitSystemChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := validateChatText(params.ChatText); err != nil {
-		slog.Warn("submitSystemChat rejected markup",
-			"userid", uuid, "account", params.Account)
+		slog.Warn("submitSystemChat rejected text",
+			"userid", uuid, "account", params.Account, "reason", err.Error())
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -427,6 +435,9 @@ func (h *Handler) publishChat(chat db.Chat, expire bool, headers map[string]stri
 
 	if err := h.db.InsertChat(chat); err != nil {
 		slog.Error("InsertChat failed", "err", err)
+		if errors.Is(err, db.ErrUnstorableText) {
+			return nil, http.StatusBadRequest, "chat message could not be stored"
+		}
 		return nil, http.StatusInternalServerError, "database error"
 	}
 

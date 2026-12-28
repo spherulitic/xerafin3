@@ -1,4 +1,5 @@
-// Chat submission: body contract (#879) and local 400 rejection notice (#905).
+// Chat submission: body contract (#879), local rejection notice (#905),
+// and keeping the typed text on failure (#770).
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -163,7 +164,7 @@ test('a successful submit shows no notice and clears an earlier one', async func
   }
 });
 
-test('non-400 failures do not show the rejection notice', async function () {
+test('a 500 shows a generic HTTP notice', async function () {
   const w = loadChat();
   try {
     makeNoticeDom(w);
@@ -175,8 +176,34 @@ test('non-400 failures do not show the rejection notice', async function () {
 
       const notice = w.document.getElementById('chatNotice');
       assert.strictEqual(result.ok, false);
-      assert.strictEqual(notice.hidden, true);
-      assert.strictEqual(notice.textContent, '');
+      assert.strictEqual(result.status, 500);
+      assert.strictEqual(notice.hidden, false);
+      assert.strictEqual(notice.textContent, 'Your message was not sent (HTTP 500)');
+    } finally {
+      w.console.error = originalError;
+    }
+  } finally {
+    w.close();
+  }
+});
+
+test('a network failure shows a generic notice', async function () {
+  const w = loadChat();
+  try {
+    makeNoticeDom(w);
+    const originalError = w.console.error;
+    w.console.error = function () {};
+    try {
+      w.fetchWithAuth = function () {
+        return Promise.reject(new Error('offline'));
+      };
+      const result = await w.submitChat('hi');
+
+      const notice = w.document.getElementById('chatNotice');
+      assert.strictEqual(result.ok, false);
+      assert.strictEqual(notice.hidden, false);
+      assert.strictEqual(notice.textContent,
+        'Your message was not sent (network error)');
     } finally {
       w.console.error = originalError;
     }
@@ -205,6 +232,35 @@ test('the notice survives the chat poll that clears the chat table', async funct
   }
 });
 
+function startChatWindow() {
+  const w = loadChat();
+  w.generatePanel = function () {
+    const content = w.document.createElement('div');
+    content.id = 'content_pan_2';
+    w.document.getElementById('root').appendChild(content);
+  };
+  w.getInitChats = function () {};
+  w.getLoggedInUsers = function () {};
+  w.parseEmoji = function (text) { return text; };
+  w.startChat();
+  return w;
+}
+
+function pressEnter(w) {
+  const input = w.document.getElementById('chatBox');
+  const event = new w.KeyboardEvent('keypress', {
+    key: 'Enter',
+    bubbles: true,
+    cancelable: true
+  });
+  Object.defineProperty(event, 'which', { get: function () { return 13; } });
+  input.dispatchEvent(event);
+}
+
+async function flush() {
+  await new Promise(function (resolve) { setTimeout(resolve, 0); });
+}
+
 test('startChat creates the notice outside the polled chat table', function () {
   const w = loadChat();
   try {
@@ -226,6 +282,104 @@ test('startChat creates the notice outside the polled chat table', function () {
     assert.strictEqual(notice.getAttribute('aria-live'), 'polite');
     assert.strictEqual(notice.hidden, true);
     assert.strictEqual(notice.textContent, '');
+  } finally {
+    w.close();
+  }
+});
+
+test('Enter clears the input only after a successful submit', async function () {
+  const w = startChatWindow();
+  try {
+    let submitted = null;
+    w.parseEmoji = function (text) { submitted = text; return text + '!'; };
+    let posted = null;
+    w.fetchWithAuth = function (url, opts) {
+      posted = { url: url, opts: opts };
+      return Promise.resolve(fakeResponse(200, {}));
+    };
+
+    const input = w.document.getElementById('chatBox');
+    input.value = 'hello';
+    pressEnter(w);
+    assert.strictEqual(input.value, 'hello', 'input cleared before response');
+    await flush();
+
+    assert.strictEqual(submitted, 'hello');
+    assert.deepStrictEqual(JSON.parse(posted.opts.body), { chatText: 'hello!' });
+    assert.strictEqual(input.value, '');
+    assert.strictEqual(w.document.getElementById('chatNotice').hidden, true);
+  } finally {
+    w.close();
+  }
+});
+
+test('Enter keeps the raw typed text on a rejected submit', async function () {
+  const w = startChatWindow();
+  try {
+    w.parseEmoji = function (text) { return text + ' &#x1f600;'; };
+    w.fetchWithAuth = function () {
+      return Promise.resolve(fakeResponse(400, {
+        error: 'chat message exceeds 1000 characters'
+      }));
+    };
+
+    const input = w.document.getElementById('chatBox');
+    input.value = 'hello :)';
+    pressEnter(w);
+    await flush();
+
+    assert.strictEqual(input.value, 'hello :)');
+    const notice = w.document.getElementById('chatNotice');
+    assert.strictEqual(notice.hidden, false);
+    assert.strictEqual(notice.textContent,
+      'Your message was not sent: chat message exceeds 1000 characters');
+  } finally {
+    w.close();
+  }
+});
+
+test('Enter keeps the typed text on a 500 response', async function () {
+  const w = startChatWindow();
+  try {
+    const originalError = w.console.error;
+    w.console.error = function () {};
+    try {
+      w.fetchWithAuth = function () {
+        return Promise.resolve(fakeResponse(500, { error: 'database error' }));
+      };
+
+      const input = w.document.getElementById('chatBox');
+      input.value = 'keep me';
+      pressEnter(w);
+      await flush();
+
+      assert.strictEqual(input.value, 'keep me');
+      assert.strictEqual(w.document.getElementById('chatNotice').textContent,
+        'Your message was not sent (HTTP 500)');
+    } finally {
+      w.console.error = originalError;
+    }
+  } finally {
+    w.close();
+  }
+});
+
+test('Enter does not clear text typed while a submit is in flight', async function () {
+  const w = startChatWindow();
+  try {
+    let resolveFetch = null;
+    w.fetchWithAuth = function () {
+      return new Promise(function (resolve) { resolveFetch = resolve; });
+    };
+
+    const input = w.document.getElementById('chatBox');
+    input.value = 'first';
+    pressEnter(w);
+    input.value = 'second';
+    resolveFetch(fakeResponse(200, {}));
+    await flush();
+
+    assert.strictEqual(input.value, 'second');
   } finally {
     w.close();
   }

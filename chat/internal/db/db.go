@@ -4,11 +4,17 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 
-	_ "github.com/go-sql-driver/mysql" // registers the mysql driver
+	mysql "github.com/go-sql-driver/mysql"
 )
+
+// ErrUnstorableText marks insert failures caused by the message content
+// (unconvertible characters or over-length text) rather than a database outage.
+var ErrUnstorableText = errors.New("chat text cannot be stored")
 
 // DB wraps the standard sql.DB connection pool
 type DB struct {
@@ -24,13 +30,24 @@ type Chat struct {
 	MilestoneOf   sql.NullString
 }
 
+// buildDSN builds an explicit utf8mb4 DSN so the session charset does not
+// depend on driver defaults, and so credentials are escaped by the driver.
+func buildDSN(user, pwd, host, port, dbName string) string {
+	cfg := mysql.NewConfig()
+	cfg.User = user
+	cfg.Passwd = pwd
+	cfg.Net = "tcp"
+	cfg.Addr = net.JoinHostPort(host, port)
+	cfg.DBName = dbName
+	cfg.ParseTime = true
+	// Charset is a static valid option, so Apply cannot fail here.
+	_ = cfg.Apply(mysql.Charset("utf8mb4", "utf8mb4_general_ci"))
+	return cfg.FormatDSN()
+}
+
 // New creates and validates a new MySQL connection pool
 func New(user, pwd, host, port, dbName string) (*DB, error) {
-	// Build the DSN (Data Source Name) for the MySQL driver
-	// parseTime=true ensures DATETIME columns are scanned into time.Time
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true",
-		user, pwd, host, port, dbName,
-	)
+	dsn := buildDSN(user, pwd, host, port, dbName)
 
 	conn, err := sql.Open("mysql", dsn)
 	if err != nil {
@@ -97,9 +114,27 @@ func (d *DB) InsertChat(c Chat) error {
 		c.MilestoneOf,
 	)
 	if err != nil {
+		if isUnstorable(err) {
+			return fmt.Errorf("InsertChat: %w: %v", ErrUnstorableText, err)
+		}
 		return fmt.Errorf("InsertChat: %w", err)
 	}
 	return nil
+}
+
+// isUnstorable reports whether a MySQL error means the text itself could not
+// be stored: truncated/wrong value, utf8mb4-to-latin1 conversion impossible,
+// or data too long for the column.
+func isUnstorable(err error) bool {
+	var mysqlErr *mysql.MySQLError
+	if !errors.As(err, &mysqlErr) {
+		return false
+	}
+	switch mysqlErr.Number {
+	case 1366, 3988, 1406:
+		return true
+	}
+	return false
 }
 
 // GetAndDeleteMilestoneChats fetches all chats matching a milestone type and

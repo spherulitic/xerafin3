@@ -1,6 +1,9 @@
 package handlers
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestValidateChatText(t *testing.T) {
 	tests := []struct {
@@ -23,6 +26,10 @@ func TestValidateChatText(t *testing.T) {
 		{name: "processing instruction", text: "<?php echo 1 ?>", wantErr: true},
 		{name: "uppercase tag", text: "<IMG SRC=x>", wantErr: true},
 		{name: "tag after text", text: "hello <b>world</b>", wantErr: true},
+		{name: "exactly 1000 ASCII runes", text: strings.Repeat("a", 1000)},
+		{name: "1001 ASCII runes", text: strings.Repeat("a", 1001), wantErr: true},
+		{name: "exactly 1000 emoji runes", text: strings.Repeat("😀", 1000)},
+		{name: "1001 emoji runes", text: strings.Repeat("😀", 1001), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
