@@ -81,7 +81,7 @@ jobs:
           case "$service" in
             cardbox) cov_sources=(cardbox xerafinUtil) ;;
             lexicon) cov_sources=(lexicon) ;;
-            login|quiz|stats) cov_sources=("$service" xerafinUtil) ;;
+            login|quiz|sloth|stats) cov_sources=("$service" xerafinUtil) ;;
             *)
               echo "::error::No coverage sources configured for $service" >&2
               exit 1

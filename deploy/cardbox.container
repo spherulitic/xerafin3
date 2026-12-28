@@ -10,6 +10,14 @@ PartOf=xerafin.target
 ContainerName=cardbox
 Image=x-cardbox:latest
 
+# Liveness probe against the unauthenticated /health route.
+HealthCmd=python3 /app/healthcheck.py
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=15s
+HealthOnFailure=kill
+
 # No environment variables needed here
 
 # Network settings for service discovery

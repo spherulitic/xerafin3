@@ -108,6 +108,10 @@ def get_public_key():
 {public_key}
 -----END PUBLIC KEY-----'''
 
+@app.route('/health', methods=['GET'])
+def health():
+  return jsonify({'status': 'ok'})
+
 @app.before_request
 def get_user():
   # Skip verification for public routes

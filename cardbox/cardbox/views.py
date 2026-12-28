@@ -235,6 +235,10 @@ def _open_cardbox_database():
     g.con, g.cur = _connect()
     g.con.commit()
 
+@app.route('/health', methods=['GET'])
+def health():
+  return jsonify({'status': 'ok'})
+
 @app.before_request
 def get_user():
   # Skip verification for public routes

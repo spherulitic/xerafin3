@@ -10,6 +10,14 @@ PartOf=xerafin.target
 ContainerName=quiz
 Image=x-quiz:latest
 
+# Liveness probe against the unauthenticated /health route.
+HealthCmd=python3 /app/healthcheck.py
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=15s
+HealthOnFailure=kill
+
 EnvironmentFile=%h/.config/xerafin3/quiz.env
 EnvironmentFile=%h/.config/xerafin3/mysql.env
 

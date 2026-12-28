@@ -22,7 +22,7 @@ Xerafin is a word-study/anagramming web app for word gamers. v3 is a microservic
 ## Local dev
 
 - No docker-compose. Credentials live in root `.env` and `config/*.env` (both gitignored); containers run as `deploy/*.container` quadlets. Build images locally as `x-<name>:latest`, e.g. `podman build --build-arg NGINX_ENV=dev -t x-frontend:latest frontend`. **Use `podman`, not `docker`**, for local container work (docker generally works too, but podman matches prod).
-- **Tests**: pytest suites in `cardbox/tests`, `lexicon/tests`, `login/tests`, `quiz/tests`, `stats/tests` (install `requirements-test.txt`; tests and test deps are excluded from images), Go tests in `chat` (`go test ./...`), and JS tests in `frontend/js-tests` (`npm test`, Node 22). CI builds each Python service image and runs its tests mounted against `/app`. `e2e/` is a local-only Playwright check against the dev stack, not wired into CI — see `e2e/README.md`. Also verify by building/running the container and exercising endpoints.
+- **Tests**: pytest suites in `cardbox/tests`, `lexicon/tests`, `login/tests`, `quiz/tests`, `sloth/tests`, `stats/tests` (install `requirements-test.txt`; tests and test deps are excluded from images), Go tests in `chat` (`go test ./...`), and JS tests in `frontend/js-tests` (`npm test`, Node 22). CI builds each Python service image and runs its tests mounted against `/app`. `e2e/` is a local-only Playwright check against the dev stack, not wired into CI — see `e2e/README.md`. Also verify by building/running the container and exercising endpoints.
 
 ## Lint & conventions
 

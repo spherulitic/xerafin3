@@ -98,7 +98,7 @@ jobs:
           # chat's Go tests, and the frontend's js-tests. A CI edit runs all of
           # them; a config-only push (deploy/, lexicon-db/) does too; otherwise
           # only the changed ones.
-          TESTABLE_SUITES=(frontend chat lexicon login quiz stats cardbox)
+          TESTABLE_SUITES=(frontend chat lexicon login quiz stats sloth cardbox)
           TESTABLE=()
           if [ "$CI_CHANGED" = "true" ] || { [ "$CONFIG_CHANGED" = "true" ] && [ -z "$CHANGED_CONTAINERS" ]; }; then
             TESTABLE=("${TESTABLE_SUITES[@]}")
