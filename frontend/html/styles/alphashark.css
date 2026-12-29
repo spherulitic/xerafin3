@@ -158,16 +158,18 @@
   color: #7ee787;
 }
 
-.alphasharkBiteAnswerCorrect::before {
-  content: '\2713 ';
+.alphasharkBiteAnswerCorrect::after {
+  content: '\2713';
+  margin-left: 0.55em;
 }
 
 .alphasharkBiteAnswerMissing {
   color: #ff7b72;
 }
 
-.alphasharkBiteAnswerMissing::before {
-  content: '\2717 ';
+.alphasharkBiteAnswerMissing::after {
+  content: '\2717';
+  margin-left: 0.55em;
 }
 
 .alphasharkStatus {
