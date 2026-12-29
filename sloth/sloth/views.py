@@ -1,5 +1,6 @@
 '''Xerafin sloth module'''
 
+import MySQLdb
 import MySQLdb.cursors
 import os
 import urllib
@@ -298,13 +299,7 @@ def complete_game():
       # recorded (a propagated 401 aborted the response after the commit).
       # Be idempotent - if the completion exists, re-send the record chat
       # announcement and return success instead of 404.
-      completed_query = """
-        SELECT userid, alphagram, lex, time_taken, correct, accuracy
-        FROM sloth_completed
-        WHERE token = %s AND userid = %s
-      """
-      g.cur.execute(completed_query, (token, g.uuid))
-      completed = g.cur.fetchone()
+      completed = _get_completed_game(token)
       if not completed:
         return jsonify({'error': 'Active game not found or unauthorized'}), 404
       chat_sent = False
@@ -323,15 +318,26 @@ def complete_game():
       (userid, alphagram, lex, time_taken, correct, accuracy, date, token)
       VALUES (%s, %s, %s, %s, %s, %s, NOW(), %s)
     """
-    g.cur.execute(insert_completed_query, (
-      g.uuid,
-      active_game['alphagram'],
-      active_game['lex'],
-      time_taken,
-      correct,
-      accuracy,
-      token
-    ))
+    try:
+      g.cur.execute(insert_completed_query, (
+        g.uuid,
+        active_game['alphagram'],
+        active_game['lex'],
+        time_taken,
+        correct,
+        accuracy,
+        token
+      ))
+    except MySQLdb.IntegrityError:
+      # A concurrent request with the same token recorded the game first
+      # (sloth_completed.token is unique). That request also announces the
+      # record, so only report success here.
+      g.con.rollback()
+      completed = _get_completed_game(token)
+      if not completed:
+        raise
+      return jsonify({'status': 'game_completed', 'chat_sent': False,
+                      'time_taken': completed['time_taken']})
 
     # 2. Delete from active games
     delete_active_query = """
@@ -362,6 +368,18 @@ def complete_game():
     app.logger.error(f"Error completing game: {e}")
     g.con.rollback()
     return jsonify({'error': 'Internal server error'}), 500
+
+def _get_completed_game(token):
+  '''
+  Returns the current user's completed game with this token, or None.
+  '''
+  query = """
+    SELECT userid, alphagram, lex, time_taken, correct, accuracy
+    FROM sloth_completed
+    WHERE token = %s AND userid = %s
+  """
+  g.cur.execute(query, (token, g.uuid))
+  return g.cur.fetchone()
 
 def _submit_record_chat(userid, alpha, correct, accuracy):
   '''

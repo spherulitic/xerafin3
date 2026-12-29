@@ -9,6 +9,7 @@ CREATE TABLE sloth_completed (
     accuracy DECIMAL(5,2) NOT NULL,
     date DATETIME NOT NULL,
     token VARCHAR(40),
+    UNIQUE INDEX uq_token (token),
     INDEX idx_alphagram_lex (alphagram, lex),
     INDEX idx_userid (userid),
     INDEX idx_date (date)
