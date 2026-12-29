@@ -285,6 +285,25 @@ function makeFakeImage(fail) {
   return FakeImage;
 }
 
+function makeSelectiveFakeImage(shouldFail) {
+  function FakeImage() {
+    this.onload = null;
+    this.onerror = null;
+  }
+  Object.defineProperty(FakeImage.prototype, 'src', {
+    set: function (value) {
+      this._src = value;
+      if (shouldFail && shouldFail(value)) {
+        if (this.onerror) { this.onerror(); }
+      }
+      else if (this.onload) {
+        this.onload();
+      }
+    }
+  });
+  return FakeImage;
+}
+
 const ENABLED_MANIFEST = {
   background: {
     src: 'bg.png', enabled: true, optional: true,
@@ -305,19 +324,46 @@ const ENABLED_MANIFEST = {
   }
 };
 
+const SHARK_ONLY_MANIFEST = {
+  background: ALPHASHARK_ASSET_MANIFEST.background,
+  vessel: ALPHASHARK_ASSET_MANIFEST.vessel,
+  life: ALPHASHARK_ASSET_MANIFEST.life,
+  shark: ALPHASHARK_ASSET_MANIFEST.shark
+};
+
+const SPECIES_KEYS = [
+  'shark', 'anglerfish', 'barracuda', 'garpike', 'jellyfish',
+  'lionfish', 'octopus', 'pufferfish', 'stingray'
+];
+
 test('the default asset manifest carries paths and frame/pivot metadata with assets enabled', function () {
   assert.ok(ALPHASHARK_ASSET_MANIFEST.background.src);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.vessel.src);
   assert.ok(ALPHASHARK_ASSET_MANIFEST.life.src);
-  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.src);
   assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.background.enabled, true);
   assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.vessel.enabled, true);
   assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.life.enabled, true);
-  assert.strictEqual(ALPHASHARK_ASSET_MANIFEST.shark.enabled, true);
-  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.frames.cols > 1);
-  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.frames.rows > 1);
-  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.pivot);
-  assert.ok(ALPHASHARK_ASSET_MANIFEST.shark.labelAnchor);
+
+  SPECIES_KEYS.forEach(function (key) {
+    const entry = ALPHASHARK_ASSET_MANIFEST[key];
+    assert.ok(entry, key + ' should be in the manifest');
+    assert.ok(entry.src);
+    assert.strictEqual(entry.enabled, true);
+    assert.strictEqual(entry.species, true);
+    assert.ok(entry.pivot);
+    assert.ok(entry.labelAnchor);
+    assert.strictEqual(entry.frames.cols, 2);
+    assert.strictEqual(entry.frames.rows, 15);
+    assert.strictEqual(entry.frames.width, 240);
+    assert.strictEqual(entry.frames.height, 120);
+    assert.deepStrictEqual(entry.frames.swim, [0, 1]);
+    assert.deepStrictEqual(entry.frames.swallow, [2]);
+    assert.deepStrictEqual(entry.frames.hit, [3]);
+    assert.deepStrictEqual(entry.frames.defeat, [4, 5]);
+    assert.strictEqual(entry.frames.tierRows, 3);
+    assert.deepStrictEqual(entry.frames.tierOrder,
+                           ['palegreen', 'khaki', 'salmon', 'plum', 'crimson']);
+  });
 });
 
 test('the sprite sheet files exist and PNG dimensions match the manifest grids', function () {
@@ -327,12 +373,14 @@ test('the sprite sheet files exist and PNG dimensions match the manifest grids',
     assert.strictEqual(fs.existsSync(path.join(html, src)), true, src + ' should exist');
   });
 
-  ['shark', 'vessel', 'life'].forEach(function (key) {
-    const frames = ALPHASHARK_ASSET_MANIFEST[key].frames;
-    const png = fs.readFileSync(path.join(html, ALPHASHARK_ASSET_MANIFEST[key].src));
-    assert.strictEqual(png.toString('ascii', 1, 4), 'PNG');
-    assert.strictEqual(png.readUInt32BE(16), frames.cols * frames.width);
-    assert.strictEqual(png.readUInt32BE(20), frames.rows * frames.height);
+  Object.keys(ALPHASHARK_ASSET_MANIFEST).forEach(function (key) {
+    const entry = ALPHASHARK_ASSET_MANIFEST[key];
+    if (!/\.png$/i.test(entry.src)) { return; }
+    const frames = entry.frames;
+    const png = fs.readFileSync(path.join(html, entry.src));
+    assert.strictEqual(png.toString('ascii', 1, 4), 'PNG', entry.src);
+    assert.strictEqual(png.readUInt32BE(16), frames.cols * frames.width, entry.src);
+    assert.strictEqual(png.readUInt32BE(20), frames.rows * frames.height, entry.src);
   });
 
   const sharkFrames = ALPHASHARK_ASSET_MANIFEST.shark.frames;
@@ -390,7 +438,7 @@ test('missing optional art falls back to procedural drawing without breaking the
 
 test('shark sprites use the tier rows from the combined sheet', function () {
   const { renderer, ctx } = makeRenderer({
-    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    assetManifest: SHARK_ONLY_MANIFEST,
     Image: makeFakeImage(false)
   });
   renderer.resize(800, 600, 1);
@@ -414,7 +462,7 @@ test('shark sprites use the tier rows from the combined sheet', function () {
 
 test('word acceptance shows the hit frame briefly, then returns to swimming', function () {
   const { renderer, ctx } = makeRenderer({
-    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    assetManifest: SHARK_ONLY_MANIFEST,
     Image: makeFakeImage(false)
   });
   renderer.resize(800, 600, 1);
@@ -446,7 +494,7 @@ test('word acceptance shows the hit frame briefly, then returns to swimming', fu
 
 test('solved sharks play hit then defeat sprite frames', function () {
   const { renderer, ctx } = makeRenderer({
-    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    assetManifest: SHARK_ONLY_MANIFEST,
     Image: makeFakeImage(false)
   });
   renderer.resize(800, 600, 1);
@@ -481,7 +529,7 @@ test('solved sharks play hit then defeat sprite frames', function () {
 
 test('missed sharks use the open-jaw sprite frame for the swallow', function () {
   const { renderer, ctx } = makeRenderer({
-    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    assetManifest: SHARK_ONLY_MANIFEST,
     Image: makeFakeImage(false)
   });
   renderer.resize(800, 600, 1);
@@ -705,4 +753,223 @@ test('accepted, solved, and missed events create effects that expire', function 
 
   renderer.render(2000);
   assert.deepStrictEqual(renderer.effects, []);
+});
+
+function makeSpeciesRenderer(options) {
+  return makeRenderer(Object.assign({
+    assetManifest: ALPHASHARK_ASSET_MANIFEST,
+    Image: makeFakeImage(false)
+  }, options || {}));
+}
+
+function previewShark(id, alpha, lane) {
+  return {
+    id: id,
+    alpha: alpha,
+    answers: [alpha],
+    remaining: [alpha],
+    typedAnswers: [],
+    lane: lane || 0,
+    progress: 0.3
+  };
+}
+
+function speciesDrawn(ctx) {
+  return ctx.ops.filter(function (op) {
+    return op.op === 'drawImage' && op.args.length >= 5 &&
+      op.args[3] === 240 && op.args[4] === 120;
+  }).map(function (op) {
+    return path.basename(op.args[0]._src);
+  });
+}
+
+function renderSpecies(renderer, ctx, sharks, now) {
+  renderer.setPreviewSnapshot({
+    status: 'running', lives: 3, score: 0, streak: 1,
+    sharks: sharks, finished: []
+  });
+  ctx.ops.length = 0;
+  renderer.render(now || 0);
+  return speciesDrawn(ctx);
+}
+
+test('species selection is deterministic and rotated by alphagram length', function () {
+  const { renderer, ctx } = makeSpeciesRenderer();
+  renderer.resize(800, 600, 1);
+
+  assert.deepStrictEqual(
+    renderSpecies(renderer, ctx, [
+      previewShark(1, 'AB', 0),
+      previewShark(2, 'CAT', 1)
+    ]),
+    ['jellyfish.png', 'jellyfish.png'],
+    '2-3 letter words always use jellyfish');
+
+  assert.deepStrictEqual(
+    renderSpecies(renderer, ctx, [
+      previewShark(1, 'LOVE', 0),
+      previewShark(7, 'WORD', 1)
+    ]),
+    ['stingray.png', 'stingray.png'],
+    '4 letter words always use stingray');
+
+  assert.deepStrictEqual(
+    renderSpecies(renderer, ctx, [
+      previewShark(1, 'ABCDE', 0),
+      previewShark(2, 'ABCDEF', 1),
+      previewShark(3, 'GHIJK', 2),
+      previewShark(4, 'LMNOPQ', 0)
+    ]),
+    ['lionfish.png', 'pufferfish.png', 'anglerfish.png', 'lionfish.png'],
+    '5-6 letter words rotate lionfish, pufferfish, anglerfish');
+
+  assert.deepStrictEqual(
+    renderSpecies(renderer, ctx, [
+      previewShark(1, 'ABCDEFG', 0),
+      previewShark(2, 'ABCDEFGH', 1),
+      previewShark(3, 'ABCDEFGHI', 2),
+      previewShark(4, 'ABCDEFGHIJ', 0),
+      previewShark(5, 'ABCDEFGHIJK', 1)
+    ]),
+    ['shark.png', 'barracuda.png', 'garpike.png', 'octopus.png', 'shark.png'],
+    '7+ letter words rotate shark, barracuda, garpike, octopus');
+});
+
+test('a shark keeps the same species across swim frames and animation time', function () {
+  const { renderer, ctx } = makeSpeciesRenderer();
+  renderer.resize(800, 600, 1);
+  const shark = previewShark(2, 'ABCDEFG', 0);
+
+  assert.deepStrictEqual(renderSpecies(renderer, ctx, [shark], 0),
+                         ['barracuda.png']);
+  assert.deepStrictEqual(renderSpecies(renderer, ctx, [shark], 440),
+                         ['barracuda.png']);
+  assert.deepStrictEqual(renderSpecies(renderer, ctx, [shark], 10000),
+                         ['barracuda.png']);
+});
+
+test('every species sheet provides all six poses across all five tiers', function () {
+  const { renderer, ctx } = makeSpeciesRenderer();
+  renderer.resize(800, 600, 1);
+  const tiers = ['palegreen', 'khaki', 'salmon', 'plum', 'crimson'];
+
+  SPECIES_KEYS.forEach(function (key) {
+    const entry = ALPHASHARK_ASSET_MANIFEST[key];
+    tiers.forEach(function (tier, tierIndex) {
+      for (let frameInTier = 0; frameInTier < 6; frameInTier += 1) {
+        ctx.ops.length = 0;
+        const drew = renderer._drawSharkPose(ctx, 120, 60, frameInTier, tier,
+                                             1, 1, key);
+        assert.strictEqual(drew, true, key + ' should draw');
+        const draw = ctx.ops.find(function (op) { return op.op === 'drawImage'; });
+        assert.ok(draw);
+        assert.strictEqual(draw.args[0]._src, entry.src, key + ' uses its own sheet');
+        assert.strictEqual(draw.args[1], (frameInTier % 2) * 240);
+        assert.strictEqual(draw.args[2],
+                           (tierIndex * 3 + Math.floor(frameInTier / 2)) * 120);
+        assert.strictEqual(draw.args[3], 240);
+        assert.strictEqual(draw.args[4], 120);
+      }
+    });
+  });
+});
+
+test('defeat and swallow effects keep the shark species, including stored fallback', function () {
+  const { renderer, ctx } = makeSpeciesRenderer();
+  renderer.resize(800, 600, 1);
+
+  renderSpecies(renderer, ctx, [previewShark(2, 'ABCDEFG', 0)], 0);
+  renderer.handleEvent({
+    type: 'shark-solved', sharkId: 2, alpha: 'ABCDEFG',
+    totalSolutions: 2, answers: ['ABCDEFG', 'GFEDCBA']
+  }, 1000);
+  renderer.setPreviewSnapshot({ status: 'running', lives: 3, score: 10,
+                                streak: 1, sharks: [], finished: [] });
+  ctx.ops.length = 0;
+  renderer.render(1100);
+  assert.ok(speciesDrawn(ctx).includes('barracuda.png'),
+            'defeat effect uses the solved shark species');
+
+  renderer.effects = [];
+  ctx.ops.length = 0;
+  renderer.handleEvent({
+    type: 'shark-missed', sharkId: 2, alpha: 'ABCDEF',
+    totalSolutions: 5, answers: ['ABCDEF', 'FEDCBA', 'ABCDEF']
+  }, 2000);
+  assert.strictEqual(renderer.effects.find(function (effect) {
+    return effect.type === 'swallow';
+  }).species, 'pufferfish', 'missed event resolves the species from its alpha');
+
+  renderer.effects = [];
+  renderSpecies(renderer, ctx, [previewShark(2, 'ABCDEFG', 0)], 3000);
+  renderer.handleEvent({ type: 'shark-solved', sharkId: 2 }, 4000);
+  assert.strictEqual(renderer.effects.find(function (effect) {
+    return effect.type === 'shark-defeat';
+  }).species, 'barracuda', 'missing event alpha reuses the stored species');
+
+  renderer.effects = [];
+  renderer.handleEvent({ type: 'shark-solved', sharkId: 99 }, 5000);
+  assert.strictEqual(renderer.effects.find(function (effect) {
+    return effect.type === 'shark-defeat';
+  }).species, 'shark', 'unknown event falls back to the legacy shark sheet');
+});
+
+test('missing species assets fall back within the bucket and then to shark', function () {
+  const failAnglerfishPufferfish = makeSelectiveFakeImage(function (src) {
+    return src.indexOf('anglerfish.png') !== -1 || src.indexOf('pufferfish.png') !== -1;
+  });
+  const { renderer, ctx } = makeSpeciesRenderer({
+    Image: failAnglerfishPufferfish
+  });
+  renderer.resize(800, 600, 1);
+
+  assert.strictEqual(renderer.assetState.anglerfish, 'fallback');
+  assert.strictEqual(renderer.assetState.pufferfish, 'fallback');
+  assert.strictEqual(renderer.assetState.lionfish, 'loaded');
+  assert.deepStrictEqual(
+    renderSpecies(renderer, ctx, [
+      previewShark(2, 'ABCDEF', 0),
+      previewShark(3, 'ABCDE', 1)
+    ]),
+    ['lionfish.png', 'lionfish.png'],
+    'failed mid-length species fall back to another loaded species in the bucket');
+
+  const failJellyfish = makeSelectiveFakeImage(function (src) {
+    return src.indexOf('jellyfish.png') !== -1;
+  });
+  const second = makeSpeciesRenderer({ Image: failJellyfish });
+  second.renderer.resize(800, 600, 1);
+  assert.deepStrictEqual(
+    renderSpecies(second.renderer, second.ctx, [previewShark(1, 'AB', 0)]),
+    ['shark.png'],
+    'failed single-species bucket falls back to the legacy shark sheet');
+});
+
+test('all failed species use procedural drawing and still render effects', function () {
+  const failSpecies = makeSelectiveFakeImage(function (src) {
+    return src.indexOf('images/alphashark/') !== -1 &&
+      src.indexOf('background.jpg') === -1 &&
+      src.indexOf('vessel.png') === -1 &&
+      src.indexOf('life.png') === -1;
+  });
+  const { renderer, ctx } = makeSpeciesRenderer({ Image: failSpecies });
+  renderer.resize(800, 600, 1);
+  const shark = previewShark(1, 'AB', 0);
+
+  const drawn = renderSpecies(renderer, ctx, [shark], 0);
+  assert.deepStrictEqual(drawn, [], 'no species sheet is drawn when all fail');
+  assert.ok(texts(ctx).includes('AB'), 'alphagram label still renders');
+  assert.ok(fills(ctx).includes('#98fb98'), 'procedural body uses the tier color');
+
+  renderer.handleEvent({
+    type: 'shark-solved', sharkId: 1, alpha: 'AB',
+    totalSolutions: 1, answers: ['AB']
+  }, 1000);
+  renderer.setPreviewSnapshot({ status: 'running', lives: 3, score: 10,
+                                streak: 1, sharks: [], finished: [] });
+  ctx.ops.length = 0;
+  renderer.render(1100);
+  assert.deepStrictEqual(speciesDrawn(ctx), []);
+  assert.ok(fills(ctx).includes('#1a0a10'),
+            'procedural defeat fallback still draws an enemy body');
 });
