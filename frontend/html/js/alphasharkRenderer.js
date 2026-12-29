@@ -47,18 +47,14 @@
   // Species variety is visual only (#995). Alphagram length picks the pool;
   // shark id rotates deterministically inside each pool.
   var SPECIES_BUCKETS = {
-    short: ['jellyfish'],
-    four: ['stingray'],
-    mid: ['lionfish', 'pufferfish', 'anglerfish'],
-    long: ['shark', 'barracuda', 'garpike', 'octopus']
+    short: ['jellyfish', 'pufferfish', 'stingray'],
+    long: ['shark', 'anglerfish', 'barracuda', 'garpike',
+           'lionfish', 'octopus', 'pufferfish', 'stingray']
   };
 
   function speciesBucket(alpha) {
     var length = String(alpha || '').length;
-    if (length <= 3) { return SPECIES_BUCKETS.short; }
-    if (length === 4) { return SPECIES_BUCKETS.four; }
-    if (length <= 6) { return SPECIES_BUCKETS.mid; }
-    return SPECIES_BUCKETS.long;
+    return length <= 4 ? SPECIES_BUCKETS.short : SPECIES_BUCKETS.long;
   }
 
   function rotationIndex(seed, length) {

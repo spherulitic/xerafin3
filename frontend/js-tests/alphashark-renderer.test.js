@@ -800,39 +800,29 @@ test('species selection is deterministic and rotated by alphagram length', funct
   assert.deepStrictEqual(
     renderSpecies(renderer, ctx, [
       previewShark(1, 'AB', 0),
-      previewShark(2, 'CAT', 1)
+      previewShark(2, 'CAT', 1),
+      previewShark(3, 'LOVE', 2),
+      previewShark(4, 'WORD', 0)
     ]),
-    ['jellyfish.png', 'jellyfish.png'],
-    '2-3 letter words always use jellyfish');
-
-  assert.deepStrictEqual(
-    renderSpecies(renderer, ctx, [
-      previewShark(1, 'LOVE', 0),
-      previewShark(7, 'WORD', 1)
-    ]),
-    ['stingray.png', 'stingray.png'],
-    '4 letter words always use stingray');
+    ['jellyfish.png', 'pufferfish.png', 'stingray.png', 'jellyfish.png'],
+    '2-4 letter words rotate jellyfish, pufferfish, stingray');
 
   assert.deepStrictEqual(
     renderSpecies(renderer, ctx, [
       previewShark(1, 'ABCDE', 0),
       previewShark(2, 'ABCDEF', 1),
-      previewShark(3, 'GHIJK', 2),
-      previewShark(4, 'LMNOPQ', 0)
+      previewShark(3, 'ABCDEFG', 2),
+      previewShark(4, 'ABCDEFGH', 0),
+      previewShark(5, 'ABCDEFGHI', 1),
+      previewShark(6, 'ABCDEFGHIJ', 2),
+      previewShark(7, 'ABCDEFGHIJK', 0),
+      previewShark(8, 'ABCDEFGHIJKL', 1),
+      previewShark(9, 'ABCDEFGHIJKLM', 2)
     ]),
-    ['lionfish.png', 'pufferfish.png', 'anglerfish.png', 'lionfish.png'],
-    '5-6 letter words rotate lionfish, pufferfish, anglerfish');
-
-  assert.deepStrictEqual(
-    renderSpecies(renderer, ctx, [
-      previewShark(1, 'ABCDEFG', 0),
-      previewShark(2, 'ABCDEFGH', 1),
-      previewShark(3, 'ABCDEFGHI', 2),
-      previewShark(4, 'ABCDEFGHIJ', 0),
-      previewShark(5, 'ABCDEFGHIJK', 1)
-    ]),
-    ['shark.png', 'barracuda.png', 'garpike.png', 'octopus.png', 'shark.png'],
-    '7+ letter words rotate shark, barracuda, garpike, octopus');
+    ['shark.png', 'anglerfish.png', 'barracuda.png', 'garpike.png',
+     'lionfish.png', 'octopus.png', 'pufferfish.png', 'stingray.png',
+     'shark.png'],
+    '5+ letter words rotate every species except jellyfish');
 });
 
 test('a shark keeps the same species across swim frames and animation time', function () {
@@ -841,11 +831,11 @@ test('a shark keeps the same species across swim frames and animation time', fun
   const shark = previewShark(2, 'ABCDEFG', 0);
 
   assert.deepStrictEqual(renderSpecies(renderer, ctx, [shark], 0),
-                         ['barracuda.png']);
+                         ['anglerfish.png']);
   assert.deepStrictEqual(renderSpecies(renderer, ctx, [shark], 440),
-                         ['barracuda.png']);
+                         ['anglerfish.png']);
   assert.deepStrictEqual(renderSpecies(renderer, ctx, [shark], 10000),
-                         ['barracuda.png']);
+                         ['anglerfish.png']);
 });
 
 test('every species sheet provides all six poses across all five tiers', function () {
@@ -887,13 +877,13 @@ test('defeat and swallow effects keep the shark species, including stored fallba
                                 streak: 1, sharks: [], finished: [] });
   ctx.ops.length = 0;
   renderer.render(1100);
-  assert.ok(speciesDrawn(ctx).includes('barracuda.png'),
+  assert.ok(speciesDrawn(ctx).includes('anglerfish.png'),
             'defeat effect uses the solved shark species');
 
   renderer.effects = [];
   ctx.ops.length = 0;
   renderer.handleEvent({
-    type: 'shark-missed', sharkId: 2, alpha: 'ABCDEF',
+    type: 'shark-missed', sharkId: 7, alpha: 'ABCDEF',
     totalSolutions: 5, answers: ['ABCDEF', 'FEDCBA', 'ABCDEF']
   }, 2000);
   assert.strictEqual(renderer.effects.find(function (effect) {
@@ -905,7 +895,7 @@ test('defeat and swallow effects keep the shark species, including stored fallba
   renderer.handleEvent({ type: 'shark-solved', sharkId: 2 }, 4000);
   assert.strictEqual(renderer.effects.find(function (effect) {
     return effect.type === 'shark-defeat';
-  }).species, 'barracuda', 'missing event alpha reuses the stored species');
+  }).species, 'anglerfish', 'missing event alpha reuses the stored species');
 
   renderer.effects = [];
   renderer.handleEvent({ type: 'shark-solved', sharkId: 99 }, 5000);
@@ -915,24 +905,24 @@ test('defeat and swallow effects keep the shark species, including stored fallba
 });
 
 test('missing species assets fall back within the bucket and then to shark', function () {
-  const failAnglerfishPufferfish = makeSelectiveFakeImage(function (src) {
-    return src.indexOf('anglerfish.png') !== -1 || src.indexOf('pufferfish.png') !== -1;
+  const failAnglerfishBarracuda = makeSelectiveFakeImage(function (src) {
+    return src.indexOf('anglerfish.png') !== -1 || src.indexOf('barracuda.png') !== -1;
   });
   const { renderer, ctx } = makeSpeciesRenderer({
-    Image: failAnglerfishPufferfish
+    Image: failAnglerfishBarracuda
   });
   renderer.resize(800, 600, 1);
 
   assert.strictEqual(renderer.assetState.anglerfish, 'fallback');
-  assert.strictEqual(renderer.assetState.pufferfish, 'fallback');
-  assert.strictEqual(renderer.assetState.lionfish, 'loaded');
+  assert.strictEqual(renderer.assetState.barracuda, 'fallback');
+  assert.strictEqual(renderer.assetState.garpike, 'loaded');
   assert.deepStrictEqual(
     renderSpecies(renderer, ctx, [
       previewShark(2, 'ABCDEF', 0),
       previewShark(3, 'ABCDE', 1)
     ]),
-    ['lionfish.png', 'lionfish.png'],
-    'failed mid-length species fall back to another loaded species in the bucket');
+    ['garpike.png', 'garpike.png'],
+    'failed long-bucket species fall back to another loaded species in the bucket');
 
   const failJellyfish = makeSelectiveFakeImage(function (src) {
     return src.indexOf('jellyfish.png') !== -1;
@@ -941,8 +931,20 @@ test('missing species assets fall back within the bucket and then to shark', fun
   second.renderer.resize(800, 600, 1);
   assert.deepStrictEqual(
     renderSpecies(second.renderer, second.ctx, [previewShark(1, 'AB', 0)]),
+    ['pufferfish.png'],
+    'failed short-bucket species fall back to the next loaded species in the bucket');
+
+  const failShortBucket = makeSelectiveFakeImage(function (src) {
+    return src.indexOf('jellyfish.png') !== -1 ||
+      src.indexOf('pufferfish.png') !== -1 ||
+      src.indexOf('stingray.png') !== -1;
+  });
+  const third = makeSpeciesRenderer({ Image: failShortBucket });
+  third.renderer.resize(800, 600, 1);
+  assert.deepStrictEqual(
+    renderSpecies(third.renderer, third.ctx, [previewShark(1, 'AB', 0)]),
     ['shark.png'],
-    'failed single-species bucket falls back to the legacy shark sheet');
+    'an empty short bucket falls back to the legacy shark sheet');
 });
 
 test('all failed species use procedural drawing and still render effects', function () {
