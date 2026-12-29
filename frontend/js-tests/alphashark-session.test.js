@@ -350,6 +350,8 @@ test('answer flashes distinguish correct, wrong answers, typos, and duplicates',
                          'a word matching a shark alphagram but not a solution is wrong');
       assert.strictEqual(box.classList.contains('flashTypo'), false);
       assert.strictEqual(box.classList.contains('flashCorrect'), false);
+      assert.strictEqual(game.getRenderSnapshot().health, 98,
+                         'a true wrong answer costs 2 health');
       assert.strictEqual(w.document.getElementById('invWordsWrongABCDEG').textContent,
                          ' ' + wrongAnswer);
       assert.strictEqual(w.document.getElementById('invAlphaDivABCDEG').parentNode.id,
@@ -360,10 +362,14 @@ test('answer flashes distinguish correct, wrong answers, typos, and duplicates',
       assert.strictEqual(box.classList.contains('flashTypo'), true,
                          'letters with no matching alphagram use the typo flash');
       assert.strictEqual(box.classList.contains('flashWrong'), false);
+      assert.strictEqual(game.getRenderSnapshot().health, 98,
+                         'typos do not damage health');
 
       submitWord(w, acceptedWord);
       assert.strictEqual(box.classList.contains('flashDuplicate'), true);
       assert.strictEqual(box.classList.contains('flashTypo'), false);
+      assert.strictEqual(game.getRenderSnapshot().health, 98,
+                         'duplicates do not damage health');
     } finally {
       game.destroy();
       w.close();
@@ -657,7 +663,7 @@ test('narrow laptop-sized stages keep playing without an expand prompt',
     }
   });
 
-test('three misses exhaust lives, move questions to Missed, and stop the session',
+test('misses reduce health to zero, move questions to Missed, and stop the session',
   async function () {
     const harness = makeSessionWindow({
       questions: [
@@ -674,12 +680,13 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
       let now = 1000;
       game.onFrame(0, now);
       now += 1000;
-      for (let life = 0; life < 3; life++) {
+      game.engine.health = 72; // three -24 misses end the game
+      for (let miss = 0; miss < 3; miss++) {
         game.onFrame(20000, now);
         now += 1000;
-        if (life < 2) {
+        if (miss < 2) {
           assert.strictEqual(game.state, 'bite');
-          assert.strictEqual(game.engine.lives, 2 - life);
+          assert.strictEqual(game.engine.health, 48 - miss * 24);
           game.onFrame(1500, now);
           now += 1500;
           assert.strictEqual(game.state, 'bite-splash');
@@ -696,7 +703,7 @@ test('three misses exhaust lives, move questions to Missed, and stop the session
       assert.strictEqual(game.engine.status, 'game-over');
       assert.strictEqual(game.getRenderSnapshot().status, 'running',
                          'overlay waits for the swallow animation');
-      assert.strictEqual(game.getRenderSnapshot().lives, 0);
+      assert.strictEqual(game.getRenderSnapshot().health, 0);
       assert.strictEqual(server.submitCalls.length, 3);
       assert.strictEqual(server.submitCalls.every(function (c) { return c.correct === false; }),
                          true);
@@ -741,7 +748,8 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
       game.onFrame(14000, 3000); // first shark reaches the player; second is mid-lane
       assert.strictEqual(game.state, 'bite');
       assert.strictEqual(game.engine.status, 'running');
-      assert.strictEqual(game.engine.lives, 2);
+      assert.strictEqual(game.engine.health, 76,
+                         'a flat -24 miss leaves 76 health from full');
       assert.ok(played.some(function (src) { return src.indexOf('chomp.mp3') !== -1; }),
                 'miss plays the chomp sound');
       assert.strictEqual(played.some(function (src) { return src.indexOf('thePling') !== -1; }), false);
@@ -762,7 +770,11 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
       assert.strictEqual(w.document.getElementById('alphasharkStartOverlay').hidden, false);
       assert.strictEqual(w.document.querySelector('.alphasharkBiteSplash h3').textContent,
                          'Shark Bite!');
-      assert.ok(w.document.body.textContent.indexOf('Lives left: 2') !== -1);
+      assert.ok(w.document.body.textContent.indexOf('Health: 76%') !== -1);
+      assert.strictEqual(w.document.querySelectorAll(
+        '.alphasharkBiteAnswerMissing').length, 1);
+      assert.strictEqual(w.document.querySelectorAll(
+        '.alphasharkBiteAnswerCorrect').length, 0);
       assert.strictEqual(w.document.getElementById('alphasharkStartStatus').textContent,
                          'Take a breath. Press Enter or click Continue to resume.');
       assert.ok(w.document.getElementById('alphasharkContinueButton'));
@@ -787,6 +799,82 @@ test('a non-fatal miss pauses the board, shows a bite splash, and resumes in pla
       w.close();
     }
   });
+
+test('bite splash lists typed answers green and missing answers red with updated health',
+  async function () {
+    const harness = makeSessionWindow({ questions: [questionPayload('ABCDEG', 2)] });
+    const w = harness.w;
+    const game = harness.game;
+    try {
+      await start(harness);
+      game.onFrame(0, 1000);
+      const shark = game.getRenderSnapshot().sharks[0];
+      const answers = shark.answers.slice();
+      assert.strictEqual(answers.length, 2);
+
+      game.engine.health = 50;
+      submitWord(w, answers[0]);
+      await drain();
+      assert.strictEqual(game.getRenderSnapshot().health, 51,
+                         'an accepted answer heals +1');
+
+      game.onFrame(100000, 2000);
+      assert.strictEqual(game.state, 'bite');
+      assert.strictEqual(game.getRenderSnapshot().health, 27,
+                         'the missed shark costs a flat 24 health');
+      game.onFrame(1500, 3000);
+      assert.strictEqual(game.state, 'bite-splash');
+      assert.ok(w.document.body.textContent.indexOf('Health: 27%') !== -1);
+
+      const correct = w.document.querySelectorAll('.alphasharkBiteAnswerCorrect');
+      const missing = w.document.querySelectorAll('.alphasharkBiteAnswerMissing');
+      assert.strictEqual(correct.length, 1);
+      assert.strictEqual(missing.length, 1);
+      assert.strictEqual(correct[0].textContent, answers[0]);
+      assert.strictEqual(missing[0].textContent, answers[1]);
+      assert.strictEqual(correct[0].getAttribute('aria-label'),
+                         answers[0] + ' (correct)');
+      assert.strictEqual(missing[0].getAttribute('aria-label'),
+                         answers[1] + ' (missed)');
+      assert.strictEqual(w.document.querySelector(
+        '.alphasharkBiteAlpha').textContent, shark.alpha);
+    } finally {
+      game.destroy();
+      w.close();
+    }
+  });
+
+test('a wrong answer that empties health ends the game', async function () {
+  const harness = makeSessionWindow({ questions: [questionPayload('ABCDEG', 2)] });
+  const w = harness.w;
+  const game = harness.game;
+  try {
+    await start(harness);
+    game.onFrame(0, 1000);
+    const shark = game.getRenderSnapshot().sharks[0];
+    const wrongAnswer = 'GABCDE';
+    assert.ok(shark.answers.indexOf(wrongAnswer) === -1);
+
+    game.engine.health = 2;
+    submitWord(w, wrongAnswer);
+    await drain();
+    assert.strictEqual(game.state, 'dying');
+    assert.strictEqual(game.engine.status, 'game-over');
+    assert.strictEqual(game.getRenderSnapshot().health, 0);
+    assert.strictEqual(game.getRenderSnapshot().status, 'running',
+                       'overlay waits for the swallow animation');
+    assert.strictEqual(w.document.getElementById('answerBox').disabled, true);
+
+    game.onFrame(1000, 2000);
+    await drain();
+    assert.strictEqual(game.state, 'game-over');
+    assert.strictEqual(game.getRenderSnapshot().status, 'game-over');
+    assert.strictEqual(w.document.getElementById('rightButton').textContent, 'New Game');
+  } finally {
+    game.destroy();
+    w.close();
+  }
+});
 
 test('a completed wave loads the next locked wave and then reaches quiz complete',
   async function () {

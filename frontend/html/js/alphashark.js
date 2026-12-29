@@ -67,6 +67,7 @@ function Alphashark(quizinfo) {
   this._biteElapsedMs = 0;
   this._gameOverAnimationMs = 950;
   this._biteSplashDelayMs = 500;
+  this._pendingMissed = [];
   this.lastError = null;
 }
 
@@ -325,6 +326,7 @@ Alphashark.prototype = {
     this.engine = null;
     this.adapter = null;
     this.scheduler = null;
+    this._pendingMissed = [];
   },
 
   _isCurrent: function (token) {
@@ -603,18 +605,20 @@ Alphashark.prototype = {
     var events = [];
     var ticked = this.adapter.tick(dt);
     if (Array.isArray(ticked)) { events = events.concat(ticked); }
-    var missed = false;
+    var missedEvents = [];
     for (var e = 0; e < events.length; e++) {
-      if (events[e] && events[e].type === 'shark-missed') { missed = true; }
+      if (events[e] && events[e].type === 'shark-missed') {
+        missedEvents.push(events[e]);
+      }
     }
     if (this.engine.status === 'game-over') {
       this._emitEvents(events, now);
       this._beginGameOverSequence();
       return;
     }
-    if (missed) {
+    if (missedEvents.length) {
       this._emitEvents(events, now);
-      this._beginBiteSequence();
+      this._beginBiteSequence(missedEvents);
       return;
     }
     var sched = this.scheduler.tick(dt);
@@ -666,6 +670,10 @@ Alphashark.prototype = {
     }
     else if (result.reason === 'invalid') {
       this._flashAnswerBox('flashTypo');
+    }
+    if (this.engine && this.engine.status === 'game-over') {
+      this._beginGameOverSequence();
+      return;
     }
     this._focusAnswerBox();
   },
@@ -782,10 +790,11 @@ Alphashark.prototype = {
     this._finishTerminal('ended', null);
   },
 
-  _beginBiteSequence: function () {
+  _beginBiteSequence: function (missedEvents) {
     if (this.destroyed) { return; }
     this.state = 'bite';
     this._biteElapsedMs = 0;
+    this._pendingMissed = Array.isArray(missedEvents) ? missedEvents.slice() : [];
     this._stopAnswerAreaTimer();
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
@@ -794,7 +803,7 @@ Alphashark.prototype = {
     this._setButtons('Pause', 'End', false, false);
   },
 
-  _renderBiteSplash: function (livesLeft) {
+  _renderBiteSplash: function (health, maxHealth, missedEvents) {
     var host = this.startOverlay || this.stage;
     if (!host) { return; }
     var self = this;
@@ -807,10 +816,50 @@ Alphashark.prototype = {
     title.textContent = 'Shark Bite!';
     card.appendChild(title);
 
-    var livesRow = document.createElement('p');
-    livesRow.className = 'alphasharkQuizName';
-    livesRow.textContent = 'Lives left: ' + livesLeft;
-    card.appendChild(livesRow);
+    var max = (isFinite(Number(maxHealth)) && Number(maxHealth) > 0)
+      ? Number(maxHealth) : 100;
+    var current = isFinite(Number(health)) ? Number(health) : 0;
+    if (current < 0) { current = 0; }
+    if (current > max) { current = max; }
+    var percent = Math.round((current / max) * 100);
+    var healthRow = document.createElement('p');
+    healthRow.className = 'alphasharkQuizName';
+    healthRow.textContent = 'Health: ' + percent + '%';
+    card.appendChild(healthRow);
+
+    if (Array.isArray(missedEvents) && missedEvents.length) {
+      var review = document.createElement('div');
+      review.className = 'alphasharkBiteReview';
+      for (var m = 0; m < missedEvents.length; m++) {
+        var missed = missedEvents[m] || {};
+        var block = document.createElement('div');
+        block.className = 'alphasharkBiteShark';
+
+        var alphagram = document.createElement('p');
+        alphagram.className = 'alphasharkBiteAlpha';
+        alphagram.textContent = missed.displayAlpha || missed.alpha || '';
+        block.appendChild(alphagram);
+
+        var answers = Array.isArray(missed.answers) ? missed.answers : [];
+        var typed = Array.isArray(missed.typedAnswers) ? missed.typedAnswers : [];
+        var answerList = document.createElement('div');
+        answerList.className = 'alphasharkBiteAnswers';
+        for (var a = 0; a < answers.length; a++) {
+          var answer = answers[a];
+          var wasTyped = typed.indexOf(answer) !== -1;
+          var item = document.createElement('span');
+          item.className = 'alphasharkBiteAnswer ' + (wasTyped
+            ? 'alphasharkBiteAnswerCorrect' : 'alphasharkBiteAnswerMissing');
+          item.textContent = answer;
+          item.setAttribute('aria-label',
+                            answer + (wasTyped ? ' (correct)' : ' (missed)'));
+          answerList.appendChild(item);
+        }
+        block.appendChild(answerList);
+        review.appendChild(block);
+      }
+      card.appendChild(review);
+    }
 
     var score = (this.engine && this.engine.score) ? this.engine.score : 0;
     var scoreRow = document.createElement('p');
@@ -843,8 +892,9 @@ Alphashark.prototype = {
     this.state = 'bite-splash';
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
-    var livesLeft = this.engine ? this.engine.lives : 0;
-    this._renderBiteSplash(livesLeft);
+    var health = this.engine ? this.engine.health : 0;
+    var maxHealth = this.engine ? this.engine.maxHealth : 100;
+    this._renderBiteSplash(health, maxHealth, this._pendingMissed);
     if (this.startOverlay) { this.startOverlay.hidden = false; }
     this._setInputEnabled(false, 'Shark bite!');
     this._setButtons('Pause', 'End', false, true);
@@ -856,6 +906,7 @@ Alphashark.prototype = {
     if (this.destroyed || this.state !== 'bite-splash') { return; }
     this.state = 'active';
     this._biteElapsedMs = 0;
+    this._pendingMissed = [];
     this._clearAnswerBoxFlash();
     if (this.startOverlay) { this.startOverlay.hidden = true; }
     this._setInputEnabled(true, 'Type a solution');
@@ -867,6 +918,7 @@ Alphashark.prototype = {
     if (this.destroyed) { return; }
     this.state = 'dying';
     this._dyingElapsedMs = 0;
+    this._pendingMissed = [];
     this._stopAnswerAreaTimer();
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
@@ -928,7 +980,8 @@ Alphashark.prototype = {
     if (!this.engine) {
       return {
         status: 'ready',
-        lives: 3,
+        health: 100,
+        maxHealth: 100,
         score: 0,
         streak: 0,
         sharks: [],
