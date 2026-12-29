@@ -44,6 +44,27 @@
     crimson: { fill: '#dc143c', dark: '#700a1e', light: '#ff8fa3' }
   };
 
+  // Species variety is visual only (#995). Alphagram length picks the pool;
+  // shark id rotates deterministically inside each pool.
+  var SPECIES_BUCKETS = {
+    short: ['jellyfish', 'pufferfish', 'stingray'],
+    long: ['shark', 'anglerfish', 'barracuda', 'garpike',
+           'lionfish', 'octopus', 'pufferfish', 'stingray']
+  };
+
+  function speciesBucket(alpha) {
+    var length = String(alpha || '').length;
+    return length <= 4 ? SPECIES_BUCKETS.short : SPECIES_BUCKETS.long;
+  }
+
+  function rotationIndex(seed, length) {
+    if (!length || length < 1) { return 0; }
+    var n = Math.floor(Number(seed));
+    if (!isFinite(n) || n < 0) { n = 0; }
+    if (n > 0) { n -= 1; }
+    return n % length;
+  }
+
   function emptySnapshot() {
     return {
       status: 'ready',
@@ -145,6 +166,7 @@
     this.effects = [];
     this._sharkPositions = {};
     this._sharkHits = {};
+    this._sharkSpecies = {};
     this._currentTime = null;
     this.previewSnapshot = null;
     this.layout = Layout.computeLayout({ width: 0, height: 0, dpr: 1 });
@@ -309,6 +331,8 @@
       this.effects.push({
         type: 'shark-defeat', start: now, duration: 480,
         x: pos.x, y: pos.y, seed: Number(event.sharkId) || 1,
+        style: style,
+        species: this._speciesForEvent(event),
         tierColor: pos.tierColor || this._tierForEvent(event).color
       });
       this.effects.push({
@@ -335,6 +359,7 @@
         toX: Layout.LOGICAL_WIDTH - 200,
         toY: Layout.LOGICAL_HEIGHT / 2,
         style: style,
+        species: this._speciesForEvent(event),
         tierColor: pos.tierColor || this._tierForEvent(event).color,
         seed: Number(event.sharkId) || 1
       });
@@ -435,6 +460,7 @@
       this.effects = [];
       this._sharkPositions = {};
       this._sharkHits = {};
+      this._sharkSpecies = {};
       this.images = {};
       this._currentTime = null;
     },
@@ -681,12 +707,85 @@
       return tierIndex * tierRows * cols + frameInTier;
     },
 
-    _drawSharkPose: function (ctx, x, y, frameInTier, tierColor, scale, alpha) {
-      var entry = this.assetManifest && this.assetManifest.shark;
-      if (!entry || !this.images.shark) { return false; }
+    _speciesEntry: function (key) {
+      var manifest = this.assetManifest || {};
+      var entry = key ? manifest[key] : null;
+      if (!entry || !entry.src || entry.enabled === false) { return null; }
+      return entry;
+    },
+
+    _speciesKeys: function () {
+      var manifest = this.assetManifest || {};
+      var keys = [];
+      Object.keys(manifest).forEach(function (key) {
+        var entry = manifest[key];
+        if (!entry || !entry.src || entry.enabled === false) { return; }
+        if (entry.species === true) { keys.push(key); }
+      });
+      if (keys.indexOf('shark') === -1) {
+        var legacy = manifest.shark;
+        if (legacy && legacy.src && legacy.enabled !== false) {
+          keys.push('shark');
+        }
+      }
+      return keys;
+    },
+
+    _loadedSpeciesKeys: function () {
+      var self = this;
+      return this._speciesKeys().filter(function (key) {
+        return !!self.images[key];
+      });
+    },
+
+    _resolveSpeciesKey: function (alpha, seed) {
+      var bucket = speciesBucket(alpha);
+      var available = this._loadedSpeciesKeys();
+      if (!available.length) { return null; }
+      var preferredIndex = rotationIndex(seed, bucket.length);
+      for (var i = 0; i < bucket.length; i++) {
+        var candidate = bucket[(preferredIndex + i) % bucket.length];
+        if (available.indexOf(candidate) !== -1) { return candidate; }
+      }
+      if (available.indexOf('shark') !== -1) { return 'shark'; }
+      return available[0];
+    },
+
+    _speciesForShark: function (shark) {
+      var alpha = shark && (shark.alpha || shark.displayAlpha);
+      return this._resolveSpeciesKey(alpha, shark && shark.id);
+    },
+
+    _speciesForEvent: function (event) {
+      var id = event ? event.sharkId : null;
+      var alpha = event && (event.alpha || event.displayAlpha);
+      if (!alpha) {
+        if (id !== null && typeof id !== 'undefined' && this._sharkSpecies[id]) {
+          return this._sharkSpecies[id];
+        }
+        var available = this._loadedSpeciesKeys();
+        if (!available.length) { return null; }
+        return available.indexOf('shark') !== -1 ? 'shark' : available[0];
+      }
+      return this._resolveSpeciesKey(alpha, id);
+    },
+
+    _drawSharkPose: function (ctx, x, y, frameInTier, tierColor, scale, alpha,
+                              speciesKey) {
+      var key = speciesKey || 'shark';
+      var entry = this._speciesEntry(key);
+      if (!entry || !this.images[key]) {
+        if (key !== 'shark' && this._speciesEntry('shark') && this.images.shark) {
+          key = 'shark';
+          entry = this._speciesEntry('shark');
+        }
+        else {
+          return false;
+        }
+      }
       var frames = entry.frames || { cols: 1, rows: 1, width: 240, height: 120 };
       var frame = this._sharkFrameForTier(frames, frameInTier, tierColor);
-      return this._drawSpriteFrame(ctx, this.images.shark, entry, frame,
+      return this._drawSpriteFrame(ctx, this.images[key], entry, frame,
                                    x, y, scale, alpha);
     },
 
@@ -720,9 +819,12 @@
         var contentWidth = alphaWidth + gap + countWidth + badgePad * 2;
         var labelWidth = Layout.labelWidthForText(contentWidth);
         var placed = Layout.sharkLayout(layout, shark, labelWidth);
+        var speciesKey = this._speciesForShark(shark);
+        this._sharkSpecies[shark.id] = speciesKey;
         this._sharkPositions[shark.id] = {
           x: placed.x, y: placed.y, lane: placed.lane,
-          color: style.fill, light: style.light, tierColor: tier.color
+          color: style.fill, light: style.light, tierColor: tier.color,
+          species: speciesKey
         };
 
         var hitAt = this._sharkHits[shark.id];
@@ -732,10 +834,10 @@
           if (now - hitAt > 200) { delete this._sharkHits[shark.id]; }
         }
 
-        if (this.images.shark && this.assetManifest && this.assetManifest.shark) {
-          this._drawSharkSprite(ctx, placed, now, shark.id || i, tier.color, hitPose);
-        }
-        else {
+        var drewSprite = speciesKey &&
+          this._drawSharkSprite(ctx, placed, now, shark.id || i, tier.color,
+                                hitPose, speciesKey);
+        if (!drewSprite) {
           this._drawSharkBody(ctx, placed.x, placed.y, style, now, shark.id || i);
         }
         this._drawSharkLabel(ctx, placed, labelAlpha, countText, style,
@@ -745,9 +847,11 @@
       }
     },
 
-    _drawSharkSprite: function (ctx, placed, now, phaseSeed, tierColor, pose) {
-      var entry = this.assetManifest && this.assetManifest.shark;
-      if (!entry || !this.images.shark) { return; }
+    _drawSharkSprite: function (ctx, placed, now, phaseSeed, tierColor, pose,
+                                speciesKey) {
+      var key = speciesKey || 'shark';
+      var entry = this._speciesEntry(key);
+      if (!entry || !this.images[key]) { return false; }
       var frames = entry.frames || { cols: 1, rows: 1, width: 240, height: 120, swim: [0] };
       var poseKey = pose || 'swim';
       var poseFrames = (frames[poseKey] && frames[poseKey].length)
@@ -760,7 +864,8 @@
         var phase = Math.floor((now / 440) + (Number(phaseSeed) || 0)) % poseFrames.length;
         frameInTier = poseFrames[phase] || 0;
       }
-      this._drawSharkPose(ctx, placed.x, placed.y, frameInTier, tierColor, 1, 1);
+      return this._drawSharkPose(ctx, placed.x, placed.y, frameInTier, tierColor,
+                                 1, 1, key);
     },
 
     _drawSharkBody: function (ctx, x, y, style, now, phaseSeed, scale, mouthOpen) {
@@ -1007,8 +1112,10 @@
         }
         else if (effect.type === 'shark-defeat') {
           var dp = clamp01((now - effect.start) / effect.duration);
-          var defeatFrames = (this.assetManifest && this.assetManifest.shark &&
-                              this.assetManifest.shark.frames) ||
+          var defeatSpecies = effect.species || 'shark';
+          var defeatEntry = this._speciesEntry(defeatSpecies) ||
+                            (this.assetManifest && this.assetManifest.shark);
+          var defeatFrames = (defeatEntry && defeatEntry.frames) ||
                              { hit: [3], defeat: [4, 5] };
           var defeatFrame;
           if (dp < 0.25) {
@@ -1026,8 +1133,18 @@
           }
           var dAlpha = dp > 0.62 ? 1 - ((dp - 0.62) / 0.38) : 1;
           var dScale = 1 + 0.08 * easeOut(Math.min(1, dp / 0.3));
-          this._drawSharkPose(ctx, effect.x, effect.y, defeatFrame,
-                              effect.tierColor, dScale, dAlpha);
+          var drewDefeat = this._drawSharkPose(ctx, effect.x, effect.y,
+                              defeatFrame, effect.tierColor, dScale, dAlpha,
+                              defeatSpecies);
+          if (!drewDefeat) {
+            var defeatStyle = effect.style ||
+              TIER_STYLES[effect.tierColor] || TIER_STYLES.palegreen;
+            ctx.save();
+            ctx.globalAlpha = dAlpha;
+            this._drawSharkBody(ctx, effect.x, effect.y, defeatStyle, now,
+                                effect.seed, dScale, 1);
+            ctx.restore();
+          }
         }
         else if (effect.type === 'swallow') {
           var sp = clamp01((now - effect.start) / effect.duration);
@@ -1057,13 +1174,16 @@
             alpha = 1 - leave;
             mouth = Math.max(0, 1 - leave * 1.5);
           }
-          var swallowFrames = (this.assetManifest && this.assetManifest.shark &&
-                               this.assetManifest.shark.frames) || {};
+          var swallowSpecies = effect.species || 'shark';
+          var swallowEntry = this._speciesEntry(swallowSpecies) ||
+                             (this.assetManifest && this.assetManifest.shark);
+          var swallowFrames = (swallowEntry && swallowEntry.frames) || {};
           var swallowFrame = (swallowFrames.swallow && swallowFrames.swallow.length)
             ? swallowFrames.swallow[0]
             : ((swallowFrames.hit && swallowFrames.hit.length) ? swallowFrames.hit[0] : 0);
           if (!this._drawSharkPose(ctx, sx, sy, swallowFrame,
-                                   effect.tierColor, scale, alpha)) {
+                                   effect.tierColor, scale, alpha,
+                                   swallowSpecies)) {
             ctx.save();
             ctx.globalAlpha = alpha;
             this._drawSharkBody(ctx, sx, sy, effect.style, now, effect.seed, scale, mouth);
