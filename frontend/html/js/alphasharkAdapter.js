@@ -247,7 +247,12 @@ AlphasharkStudyAdapter.prototype = {
         }
       }
     }
-    this._checkExhausted();
+    if (this.engine.status === 'game-over') {
+      this._handleGameOver();
+    }
+    else {
+      this._checkExhausted();
+    }
     this._notify();
     return { result: result, events: events };
   },

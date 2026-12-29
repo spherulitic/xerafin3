@@ -89,7 +89,7 @@ function makeFakeAdapter(engine, questions, options) {
 
 function makeHarness(questions, options) {
   options = options || {};
-  var engine = new AlphasharkEngine({ lives: 99 });
+  var engine = new AlphasharkEngine({ maxHealth: 9999 });
   engine.start();
   var adapter = makeFakeAdapter(engine, questions, options);
   var scheduler = new AlphasharkScheduler({

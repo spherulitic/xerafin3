@@ -134,7 +134,7 @@ function makeHarness(w, options) {
   w.fetchWithAuth = fetchImpl;
 
   const answerArea = makeAnswerArea(w);
-  const engine = new w.AlphasharkEngine({ lives: options.lives || 3 });
+  const engine = new w.AlphasharkEngine(options.engineOptions || {});
   engine.start();
 
   const events = { errors: [], exhausted: 0 };
@@ -266,10 +266,14 @@ test('accepted words update Current, invalid/duplicate guesses stay untouched, a
       assert.strictEqual(w.document.getElementById('invWordsWrongEOPRST').textContent, '',
                          'typos and duplicates are not captured as wrong answers');
 
+      assert.strictEqual(harness.engine.health, 100,
+                         'typos and duplicates leave health unchanged');
       const wrong = adapter.submitWord('STOPER');
       await drain();
       assert.strictEqual(wrong.result.accepted, false);
       assert.strictEqual(wrong.result.reason, 'wrong-answer');
+      assert.strictEqual(wrong.result.health, 98);
+      assert.strictEqual(harness.engine.health, 98);
       assert.strictEqual(question.wrongGuess, true);
       assert.strictEqual(w.document.getElementById('invWordsWrongEOPRST').textContent,
                          ' STOPER');
@@ -301,13 +305,54 @@ test('accepted words update Current, invalid/duplicate guesses stay untouched, a
     }
   });
 
+test('a lethal wrong answer stops the adapter and releases unresolved questions',
+  async function () {
+    const { w } = createWindow();
+    try {
+      const harness = makeHarness(w, {
+        prefetchSize: 2,
+        engineOptions: { maxHealth: 2 },
+        questions: [
+          questionPayload('EOPRST', ['POSTER', 'PRESTO']),
+          questionPayload('AEINRT', ['RETAIN'])
+        ]
+      });
+      const adapter = harness.adapter;
+      const server = harness.server;
+
+      await adapter.start();
+      await drain();
+      const one = adapter.spawnShark('EOPRST', { lane: 0, travelMs: 10000 });
+      const two = adapter.spawnShark('AEINRT', { lane: 1, travelMs: 10000 });
+      await drain();
+
+      const outcome = adapter.submitWord('STOPER');
+      await drain();
+      assert.strictEqual(outcome.result.reason, 'wrong-answer');
+      assert.strictEqual(outcome.result.health, 0);
+      assert.deepStrictEqual(Array.from(outcome.events, function (e) { return e.type; }),
+                             ['word-rejected', 'game-over']);
+      assert.strictEqual(adapter.gameOver, true);
+      assert.strictEqual(adapter.stopped, true);
+      assert.strictEqual(one.question.submitted, false);
+      assert.strictEqual(two.question.submitted, false);
+      assert.strictEqual(server.submitCalls.length, 0,
+                         'a wrong answer does not submit quiz progress');
+      const release = server.releaseCalls[server.releaseCalls.length - 1];
+      assert.deepStrictEqual(Array.from(release.releaseAlphas).sort(),
+                             ['AEINRT', 'EOPRST']);
+    } finally {
+      w.close();
+    }
+  });
+
 test('a shark miss submits wrong once and moves to Missed; game over leaves other sharks unsubmitted',
   async function () {
     const { w } = createWindow();
     try {
       const harness = makeHarness(w, {
         prefetchSize: 3,
-        lives: 1,
+        engineOptions: { maxHealth: 24 },
         questions: [
           questionPayload('AEINRT', ['RETAIN'], { cardbox: 1, cardboxEligible: true }),
           questionPayload('EOPRST', ['POSTER']),

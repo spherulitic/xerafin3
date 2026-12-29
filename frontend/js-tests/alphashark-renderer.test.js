@@ -27,7 +27,7 @@ function makeRenderer(overrides) {
   const options = Object.assign({
     container: container,
     getSnapshot: function () {
-      return { status: 'ready', lives: 3, score: 0, streak: 0, sharks: [], finished: [] };
+      return { status: 'ready', health: 100, maxHealth: 100, score: 0, streak: 0, sharks: [], finished: [] };
     }
   }, overrides || {});
   const renderer = new AlphasharkRenderer(canvas, options);
@@ -56,7 +56,7 @@ test('resize sizes the backing store, fits 16:9, and draws the arena', function 
 
   renderer.render(1000);
   assert.ok(ctx.ops.some(function (op) { return op.op === 'fillRect'; }));
-  assert.ok(texts(ctx).includes('LIVES 3'));
+  assert.ok(texts(ctx).includes('HEALTH 100'));
   assert.ok(texts(ctx).includes('SCORE 0'));
 });
 
@@ -65,7 +65,7 @@ test('draws alphagram labels, exact counts, tier colors, and HUD from a snapshot
   renderer.resize(800, 600, 1);
   renderer.setPreviewSnapshot({
     status: 'running',
-    lives: 2,
+    health: 50, maxHealth: 100,
     score: 120,
     streak: 4,
     sharks: [
@@ -93,7 +93,7 @@ test('draws alphagram labels, exact counts, tier colors, and HUD from a snapshot
   assert.ok(drawn.includes('3/5'));
   assert.ok(drawn.includes('AB'));
   assert.ok(drawn.includes('1/2'));
-  assert.ok(drawn.includes('LIVES 2'));
+  assert.ok(drawn.includes('HEALTH 50'));
   assert.ok(drawn.includes('SCORE 120'));
   assert.ok(drawn.includes('STREAK 4'));
 
@@ -107,7 +107,7 @@ test('draws displayAlpha while keeping canonical alpha for snapshots and logic',
   renderer.resize(800, 600, 1);
   renderer.setPreviewSnapshot({
     status: 'running',
-    lives: 3,
+    health: 100, maxHealth: 100,
     score: 0,
     streak: 0,
     sharks: [{
@@ -134,7 +134,7 @@ test('the count badge updates when remaining answers change', function () {
     typedAnswers: ['POSTER'],
     lane: 1, progress: 0.4
   };
-  renderer.setPreviewSnapshot({ status: 'running', lives: 3, score: 60, streak: 0,
+  renderer.setPreviewSnapshot({ status: 'running', health: 100, maxHealth: 100, score: 60, streak: 0,
                                 sharks: [shark], finished: [] });
   renderer.render(100);
   assert.ok(texts(ctx).includes('2/3'));
@@ -149,14 +149,14 @@ test('the count badge updates when remaining answers change', function () {
 });
 
 test('preview snapshot overrides and clears the live provider', function () {
-  let live = { status: 'ready', lives: 3, score: 0, streak: 0, sharks: [], finished: [] };
+  let live = { status: 'ready', health: 100, maxHealth: 100, score: 0, streak: 0, sharks: [], finished: [] };
   const { renderer, ctx } = makeRenderer({
     getSnapshot: function () { return live; }
   });
   renderer.resize(800, 600, 1);
 
   live = {
-    status: 'running', lives: 3, score: 10, streak: 0,
+    status: 'running', health: 100, maxHealth: 100, score: 10, streak: 0,
     sharks: [{ id: 1, alpha: 'LIVE', answers: ['LIVE'], remaining: ['LIVE'],
                typedAnswers: [], lane: 0, progress: 0.3 }],
     finished: []
@@ -165,7 +165,7 @@ test('preview snapshot overrides and clears the live provider', function () {
   assert.ok(texts(ctx).includes('LIVE'));
 
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 20, streak: 1,
+    status: 'running', health: 100, maxHealth: 100, score: 20, streak: 1,
     sharks: [{ id: 2, alpha: 'PREVIEW', answers: ['PREVIEW', 'PREVIEW'.split('').sort().join('')],
                remaining: ['PREVIEW'], typedAnswers: [], lane: 1, progress: 0.5 }],
     finished: []
@@ -185,7 +185,7 @@ test('preview snapshot overrides and clears the live provider', function () {
 test('resizing preserves the preview snapshot and redraws at the new scale', function () {
   const { renderer, canvas, ctx } = makeRenderer();
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 0, streak: 0,
+    status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
     sharks: [{ id: 1, alpha: 'EOPRST', answers: ['POSTER'],
                remaining: ['POSTER'], typedAnswers: [], lane: 0, progress: 0.5 }],
     finished: []
@@ -213,7 +213,7 @@ test('renders at narrow laptop-sized stages without a size gate', function () {
   assert.strictEqual(canvas.height, 240);
   assert.ok(layout.arenaCss.width > 0);
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 10, streak: 1,
+    status: 'running', health: 100, maxHealth: 100, score: 10, streak: 1,
     sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
                typedAnswers: [], lane: 0, progress: 0.4 }],
     finished: []
@@ -240,7 +240,7 @@ test('the render loop runs the frame hook, redraws, and stops cleanly', function
   first(1000);
   assert.deepStrictEqual(frames, [[0, 1000]]);
   assert.strictEqual(callbacks.length, 1);
-  assert.ok(texts(ctx).includes('LIVES 3'));
+  assert.ok(texts(ctx).includes('HEALTH 100'));
 
   const second = callbacks.shift();
   second(1016);
@@ -400,7 +400,7 @@ test('optional art loads through the manifest and is drawn when available', func
   });
   renderer.resize(800, 600, 1);
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 0, streak: 0,
+    status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
     sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
                typedAnswers: [], lane: 0, progress: 0.4 }],
     finished: []
@@ -421,7 +421,7 @@ test('missing optional art falls back to procedural drawing without breaking the
   });
   renderer.resize(800, 600, 1);
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 0, streak: 0,
+    status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
     sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
                typedAnswers: [], lane: 0, progress: 0.4 }],
     finished: []
@@ -443,7 +443,7 @@ test('shark sprites use the tier rows from the combined sheet', function () {
   });
   renderer.resize(800, 600, 1);
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 0, streak: 0,
+    status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
     sharks: [
       { id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
         typedAnswers: [], lane: 0, progress: 0.2 },
@@ -467,7 +467,7 @@ test('word acceptance shows the hit frame briefly, then returns to swimming', fu
   });
   renderer.resize(800, 600, 1);
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 0, streak: 0,
+    status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
     sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
                typedAnswers: [], lane: 0, progress: 0.3 }],
     finished: []
@@ -499,7 +499,7 @@ test('solved sharks play hit then defeat sprite frames', function () {
   });
   renderer.resize(800, 600, 1);
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 0, streak: 0,
+    status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
     sharks: [{ id: 1, alpha: 'AB', answers: ['AB'], remaining: ['AB'],
                typedAnswers: [], lane: 0, progress: 0.3 }],
     finished: []
@@ -507,7 +507,7 @@ test('solved sharks play hit then defeat sprite frames', function () {
   renderer.render(0);
   renderer.handleEvent({ type: 'shark-solved', sharkId: 1, alpha: 'AB',
                          totalSolutions: 1, answers: ['AB'] }, 1000);
-  renderer.setPreviewSnapshot({ status: 'running', lives: 3, score: 10, streak: 1,
+  renderer.setPreviewSnapshot({ status: 'running', health: 100, maxHealth: 100, score: 10, streak: 1,
                                 sharks: [], finished: [] });
 
   ctx.ops.length = 0;
@@ -534,7 +534,7 @@ test('missed sharks use the open-jaw sprite frame for the swallow', function () 
   });
   renderer.resize(800, 600, 1);
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 0, streak: 0,
+    status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
     sharks: [{ id: 1, alpha: 'EOPRST', answers: ['A', 'B', 'C', 'D', 'E'],
                remaining: ['A', 'B', 'C', 'D', 'E'], typedAnswers: [],
                lane: 1, progress: 0.4 }],
@@ -543,7 +543,7 @@ test('missed sharks use the open-jaw sprite frame for the swallow', function () 
   renderer.render(0);
   renderer.handleEvent({ type: 'shark-missed', sharkId: 1, alpha: 'EOPRST',
                          totalSolutions: 5, answers: ['A', 'B', 'C', 'D', 'E'] }, 1000);
-  renderer.setPreviewSnapshot({ status: 'running', lives: 2, score: 0, streak: 0,
+  renderer.setPreviewSnapshot({ status: 'running', health: 50, maxHealth: 100, score: 0, streak: 0,
                                 sharks: [], finished: [] });
 
   ctx.ops.length = 0;
@@ -556,63 +556,90 @@ test('missed sharks use the open-jaw sprite frame for the swallow', function () 
                      'crimson swallow frame uses row 13 of the tier sheet');
 });
 
-test('HUD draws one life icon per remaining life and falls back to text', function () {
-  const { renderer, ctx } = makeRenderer({
-    assetManifest: ALPHASHARK_ASSET_MANIFEST,
-    Image: makeFakeImage(false)
-  });
+test('HUD draws a smooth health bar with severity colors and a text fallback', function () {
+  const { renderer, ctx } = makeRenderer();
   renderer.resize(800, 600, 1);
-  function countLifeIcons() {
-    return ctx.ops.filter(function (op) {
-      return op.op === 'drawImage' && op.args[3] === 48 && op.args[4] === 36;
-    }).length;
+  const colors = ['#7ee787', '#ffd166', '#ff7b72'];
+  function barBackground() {
+    return ctx.ops.find(function (op) {
+      return op.op === 'fillRect' && op.height === 22 &&
+        op.style === 'rgba(190, 244, 255, 0.18)';
+    });
+  }
+  function barFill() {
+    return ctx.ops.find(function (op) {
+      return op.op === 'fillRect' && op.height === 22 &&
+        colors.indexOf(op.style) !== -1;
+    });
   }
 
-  renderer.setPreviewSnapshot({ status: 'running', lives: 3, score: 10, streak: 1,
-                                sharks: [], finished: [] });
+  renderer.setPreviewSnapshot({ status: 'running', health: 75, maxHealth: 100,
+                                score: 10, streak: 1, sharks: [], finished: [] });
   renderer.render(100);
-  assert.strictEqual(countLifeIcons(), 3);
-  assert.strictEqual(texts(ctx).includes('LIVES 3'), false);
+  assert.ok(texts(ctx).includes('HEALTH 75'));
+  assert.ok(texts(ctx).includes('SCORE 10'));
+  assert.ok(texts(ctx).includes('STREAK 1'));
+  assert.strictEqual(barBackground().width, 280);
+  assert.strictEqual(barFill().width, 210, 'fill width is proportional to health');
+  assert.strictEqual(barFill().style, '#7ee787', 'high health is green');
+  assert.strictEqual(ctx.ops.some(function (op) {
+    return op.op === 'drawImage' && op.args[3] === 48 && op.args[4] === 36;
+  }), false, 'life icons are replaced by the health bar');
   const scoreText = ctx.ops.find(function (op) {
     return op.op === 'text' && op.text === 'SCORE 10';
   });
   const streakText = ctx.ops.find(function (op) {
     return op.op === 'text' && op.text === 'STREAK 1';
   });
-  assert.strictEqual(scoreText.x, 440, 'score is shifted right for extra life room');
-  assert.strictEqual(streakText.x, 800, 'streak is shifted right for extra life room');
+  assert.strictEqual(scoreText.x, 580);
+  assert.strictEqual(streakText.x, 860);
 
   ctx.ops.length = 0;
-  renderer.setPreviewSnapshot({ status: 'running', lives: 4, score: 20, streak: 1,
-                                sharks: [], finished: [] });
+  renderer.setPreviewSnapshot({ status: 'running', health: 50, maxHealth: 100,
+                                score: 10, streak: 1, sharks: [], finished: [] });
   renderer.render(150);
-  assert.strictEqual(countLifeIcons(), 4, 'an extra life adds another icon');
+  assert.ok(texts(ctx).includes('HEALTH 50'));
+  assert.strictEqual(barFill().width, 140);
+  assert.strictEqual(barFill().style, '#ffd166', 'mid health is amber');
 
   ctx.ops.length = 0;
-  renderer.setPreviewSnapshot({ status: 'running', lives: 10, score: 40000, streak: 5,
-                                sharks: [], finished: [] });
+  renderer.setPreviewSnapshot({ status: 'running', health: 25, maxHealth: 100,
+                                score: 10, streak: 1, sharks: [], finished: [] });
   renderer.render(175);
-  assert.strictEqual(countLifeIcons(), 10, 'many extra lives still render icons');
+  assert.ok(texts(ctx).includes('HEALTH 25'));
+  assert.strictEqual(barFill().width, 70);
+  assert.strictEqual(barFill().style, '#ff7b72', 'low health is red');
 
   ctx.ops.length = 0;
-  renderer.setPreviewSnapshot({ status: 'running', lives: 1, score: 10, streak: 1,
-                                sharks: [], finished: [] });
+  renderer.setPreviewSnapshot({ status: 'running', health: 0, maxHealth: 100,
+                                score: 10, streak: 1, sharks: [], finished: [] });
   renderer.render(200);
-  assert.strictEqual(countLifeIcons(), 1);
-
-  ctx.ops.length = 0;
-  renderer.setPreviewSnapshot({ status: 'running', lives: 0, score: 10, streak: 1,
-                                sharks: [], finished: [] });
-  renderer.render(300);
-  assert.strictEqual(countLifeIcons(), 0);
+  assert.ok(texts(ctx).includes('HEALTH 0'));
+  assert.strictEqual(barFill(), undefined, 'empty health draws no fill');
   assert.ok(texts(ctx).includes('SCORE 10'));
 
-  const fallback = makeRenderer();
-  fallback.renderer.resize(800, 600, 1);
-  fallback.renderer.setPreviewSnapshot({ status: 'running', lives: 2, score: 0, streak: 0,
-                                         sharks: [], finished: [] });
-  fallback.renderer.render(100);
-  assert.ok(texts(fallback.ctx).includes('LIVES 2'));
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'running', health: 120, maxHealth: 100,
+                                score: 10, streak: 1, sharks: [], finished: [] });
+  renderer.render(225);
+  assert.ok(texts(ctx).includes('HEALTH 100'), 'displayed health is clamped to max');
+  assert.strictEqual(barFill().width, 280);
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'running', health: 100, maxHealth: 200,
+                                score: 10, streak: 1, sharks: [], finished: [] });
+  renderer.render(250);
+  assert.ok(texts(ctx).includes('HEALTH 100'));
+  assert.strictEqual(barFill().width, 140, 'bar uses health / maxHealth');
+  assert.strictEqual(barFill().style, '#ffd166');
+
+  ctx.ops.length = 0;
+  renderer.setPreviewSnapshot({ status: 'running', score: 10, streak: 1,
+                                sharks: [], finished: [] });
+  renderer.render(300);
+  assert.ok(texts(ctx).includes('HEALTH --'));
+  assert.strictEqual(barFill(), undefined);
+  assert.strictEqual(barBackground().width, 280);
 });
 
 test('sprite drawing respects the manifest pivot', function () {
@@ -634,14 +661,14 @@ test('pause, game-over, and ended states draw their overlays', function () {
   const { renderer, ctx } = makeRenderer();
   renderer.resize(800, 600, 1);
 
-  renderer.setPreviewSnapshot({ status: 'paused', lives: 3, score: 50, streak: 1,
+  renderer.setPreviewSnapshot({ status: 'paused', health: 100, maxHealth: 100, score: 50, streak: 1,
                                 sharks: [], finished: [] });
   renderer.render(10);
   assert.ok(texts(ctx).includes('PAUSED'));
   assert.ok(texts(ctx).includes('Click Resume to continue.'));
 
   ctx.ops.length = 0;
-  renderer.setPreviewSnapshot({ status: 'game-over', lives: 0, score: 120, streak: 0,
+  renderer.setPreviewSnapshot({ status: 'game-over', health: 0, maxHealth: 100, score: 120, streak: 0,
                                 sharks: [], finished: [] });
   renderer.render(20);
   assert.ok(texts(ctx).includes('GAME OVER'));
@@ -649,19 +676,19 @@ test('pause, game-over, and ended states draw their overlays', function () {
   assert.ok(texts(ctx).includes('Press Enter to play again'));
 
   ctx.ops.length = 0;
-  renderer.setPreviewSnapshot({ status: 'ended', lives: 2, score: 40, streak: 0,
+  renderer.setPreviewSnapshot({ status: 'ended', health: 50, maxHealth: 100, score: 40, streak: 0,
                                 sharks: [], finished: [] });
   renderer.render(30);
   assert.ok(texts(ctx).includes('GAME ENDED'));
 
   ctx.ops.length = 0;
-  renderer.setPreviewSnapshot({ status: 'quiz-complete', lives: 2, score: 80, streak: 1,
+  renderer.setPreviewSnapshot({ status: 'quiz-complete', health: 50, maxHealth: 100, score: 80, streak: 1,
                                 sharks: [], finished: [] });
   renderer.render(40);
   assert.ok(texts(ctx).includes('QUIZ COMPLETE'));
 
   ctx.ops.length = 0;
-  renderer.setPreviewSnapshot({ status: 'victory', lives: 2, score: 900, streak: 4,
+  renderer.setPreviewSnapshot({ status: 'victory', health: 50, maxHealth: 100, score: 900, streak: 4,
                                 maxWaves: 25, sharks: [], finished: [] });
   renderer.render(50);
   assert.ok(texts(ctx).includes('VICTORY!'));
@@ -703,7 +730,7 @@ test('the renderer script loads before its sibling layout/assets scripts without
     });
     renderer.resize(800, 600, 1);
     renderer.render(1);
-    assert.ok(texts(ctx).includes('LIVES 3'));
+    assert.ok(texts(ctx).includes('HEALTH 100'));
   } finally {
     dom.window.close();
   }
@@ -713,7 +740,7 @@ test('accepted, solved, and missed events create effects that expire', function 
   const { renderer, ctx } = makeRenderer();
   renderer.resize(800, 600, 1);
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 0, streak: 0,
+    status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
     sharks: [{ id: 1, alpha: 'AB', answers: ['AB', 'BA'],
                remaining: ['AB', 'BA'], typedAnswers: [], lane: 0, progress: 0.4 }],
     finished: []
@@ -785,7 +812,7 @@ function speciesDrawn(ctx) {
 
 function renderSpecies(renderer, ctx, sharks, now) {
   renderer.setPreviewSnapshot({
-    status: 'running', lives: 3, score: 0, streak: 1,
+    status: 'running', health: 100, maxHealth: 100, score: 0, streak: 1,
     sharks: sharks, finished: []
   });
   ctx.ops.length = 0;
@@ -873,7 +900,7 @@ test('defeat and swallow effects keep the shark species, including stored fallba
     type: 'shark-solved', sharkId: 2, alpha: 'ABCDEFG',
     totalSolutions: 2, answers: ['ABCDEFG', 'GFEDCBA']
   }, 1000);
-  renderer.setPreviewSnapshot({ status: 'running', lives: 3, score: 10,
+  renderer.setPreviewSnapshot({ status: 'running', health: 100, maxHealth: 100, score: 10,
                                 streak: 1, sharks: [], finished: [] });
   ctx.ops.length = 0;
   renderer.render(1100);
@@ -967,7 +994,7 @@ test('all failed species use procedural drawing and still render effects', funct
     type: 'shark-solved', sharkId: 1, alpha: 'AB',
     totalSolutions: 1, answers: ['AB']
   }, 1000);
-  renderer.setPreviewSnapshot({ status: 'running', lives: 3, score: 10,
+  renderer.setPreviewSnapshot({ status: 'running', health: 100, maxHealth: 100, score: 10,
                                 streak: 1, sharks: [], finished: [] });
   ctx.ops.length = 0;
   renderer.render(1100);

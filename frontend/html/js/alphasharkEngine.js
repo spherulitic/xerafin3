@@ -2,7 +2,7 @@
 //
 // No DOM, jQuery, Canvas, network, or real timers live here. The adapter owns
 // quiz/cardbox questions and submission; the renderer owns pixels. This file
-// owns shark state, word resolution, movement in logical progress, lives,
+// owns shark state, word resolution, movement in logical progress, health,
 // scoring, and the semantic event queue.
 //
 // Words and answers are stored uppercase. Movement is logical progress from 0
@@ -45,9 +45,9 @@ function alphasharkNonNegative(value, fallback) {
   return n;
 }
 
-function alphasharkPositiveInt(value, fallback) {
+function alphasharkPositive(value, fallback) {
   var n = Number(value);
-  if (!isFinite(n) || Math.floor(n) !== n || n < 1) { return fallback; }
+  if (!isFinite(n) || !(n > 0)) { return fallback; }
   return n;
 }
 
@@ -78,10 +78,13 @@ function AlphasharkEngine(options) {
     completionBonusPerLengthSquared: alphasharkNonNegative(
       options.completionBonusPerLengthSquared, 1),
     streakBonus: alphasharkNonNegative(options.streakBonus, 5),
-    extraLifeScoreInterval: alphasharkNonNegative(
-      options.extraLifeScoreInterval, 5000)
+    maxHealth: alphasharkPositive(options.maxHealth, 100),
+    answerHeal: alphasharkNonNegative(options.answerHeal, 1),
+    solveHeal: alphasharkNonNegative(options.solveHeal, 2),
+    wrongAnswerDamage: alphasharkNonNegative(options.wrongAnswerDamage, 2),
+    missDamage: alphasharkNonNegative(options.missDamage, 24)
   };
-  this.startingLives = alphasharkPositiveInt(options.lives, 3);
+  this.maxHealth = this.config.maxHealth;
   this.reset();
 }
 
@@ -90,11 +93,9 @@ AlphasharkEngine.prototype = {
 
   reset: function () {
     this.status = 'ready'; // ready | running | paused | ended | game-over
-    this.lives = this.startingLives;
+    this.health = this.maxHealth;
     this.score = 0;
     this.streak = 0;
-    this._nextExtraLifeScore = this.config.extraLifeScoreInterval > 0
-      ? this.config.extraLifeScoreInterval : Infinity;
     this.elapsedMs = 0;
     this.sharks = [];
     this.finished = [];
@@ -190,13 +191,26 @@ AlphasharkEngine.prototype = {
     return { ok: true, sharkId: shark.id };
   },
 
-  _awardExtraLives: function () {
-    var interval = this.config.extraLifeScoreInterval;
-    if (!(interval > 0)) { return; }
-    while (this.score >= this._nextExtraLifeScore) {
-      this.lives += 1;
-      this._nextExtraLifeScore += interval;
-    }
+  _changeHealth: function (delta) {
+    var before = this.health;
+    var next = before + Number(delta);
+    if (!isFinite(next)) { next = before; }
+    if (next < 0) { next = 0; }
+    if (next > this.maxHealth) { next = this.maxHealth; }
+    this.health = next;
+    return this.health - before;
+  },
+
+  _enterGameOver: function () {
+    if (this.status !== 'running' || this.health > 0) { return; }
+    this.status = 'game-over';
+    this._events.push({
+      type: 'game-over',
+      health: this.health,
+      maxHealth: this.maxHealth,
+      score: this.score,
+      streak: this.streak
+    });
   },
 
   // Resolve a typed word against active sharks. Returns a result object and
@@ -238,7 +252,14 @@ AlphasharkEngine.prototype = {
           }
         }
       }
-      var rejectedEvent = { type: 'word-rejected', word: word, reason: reason };
+      var rejectedEvent = {
+        type: 'word-rejected',
+        word: word,
+        reason: reason,
+        health: this.health,
+        maxHealth: this.maxHealth,
+        healthDelta: 0
+      };
       var rejectedResult = { accepted: false, reason: reason, word: word };
       if (matchedShark) {
         rejectedEvent.sharkId = matchedShark.id;
@@ -246,7 +267,14 @@ AlphasharkEngine.prototype = {
         rejectedResult.sharkId = matchedShark.id;
         rejectedResult.alpha = matchedShark.alpha;
       }
+      if (reason === 'wrong-answer') {
+        var wrongDelta = this._changeHealth(-this.config.wrongAnswerDamage);
+        rejectedEvent.health = this.health;
+        rejectedEvent.healthDelta = wrongDelta;
+        rejectedResult.health = this.health;
+      }
       this._events.push(rejectedEvent);
+      this._enterGameOver();
       return rejectedResult;
     }
 
@@ -254,7 +282,7 @@ AlphasharkEngine.prototype = {
     target.remaining.splice(answerIndex, 1);
     target.typedAnswers.push(word);
     this.score += this.config.wordPoints;
-    this._awardExtraLives();
+    var answerHealthDelta = this._changeHealth(this.config.answerHeal);
 
     var remaining = target.remaining.length;
     var solved = remaining === 0;
@@ -267,7 +295,10 @@ AlphasharkEngine.prototype = {
       remaining: remaining,
       totalSolutions: target.answers.length,
       solved: solved,
-      score: this.score
+      score: this.score,
+      health: this.health,
+      maxHealth: this.maxHealth,
+      healthDelta: answerHealthDelta
     });
 
     var result = {
@@ -277,7 +308,8 @@ AlphasharkEngine.prototype = {
       remaining: remaining,
       solved: solved,
       score: this.score,
-      streak: this.streak
+      streak: this.streak,
+      health: this.health
     };
 
     if (solved) {
@@ -290,9 +322,10 @@ AlphasharkEngine.prototype = {
       this.score += target.alpha.length * target.alpha.length *
                      this.config.completionBonusPerLengthSquared +
                      this.config.streakBonus * this.streak;
-      this._awardExtraLives();
+      var solveHealthDelta = this._changeHealth(this.config.solveHeal);
       result.score = this.score;
       result.streak = this.streak;
+      result.health = this.health;
 
       this._events.push({
         type: 'shark-solved',
@@ -303,7 +336,10 @@ AlphasharkEngine.prototype = {
         typedAnswers: target.typedAnswers.slice(),
         totalSolutions: target.answers.length,
         score: this.score,
-        streak: this.streak
+        streak: this.streak,
+        health: this.health,
+        maxHealth: this.maxHealth,
+        healthDelta: solveHealthDelta
       });
     }
 
@@ -311,7 +347,7 @@ AlphasharkEngine.prototype = {
   },
 
   // Advance active sharks by deltaMs of active game time. Reached sharks are
-  // removed and emitted as misses; game-over is emitted once lives reach zero.
+  // removed and emitted as misses; game-over is emitted once health reaches zero.
   tick: function (deltaMs) {
     if (this.status !== 'running') { return; }
     var dt = Number(deltaMs);
@@ -338,30 +374,25 @@ AlphasharkEngine.prototype = {
       missed.state = 'missed';
       missed.progress = 1;
       this.finished.push(missed);
-      this.lives = Math.max(0, this.lives - 1);
+      var missHealthDelta = this._changeHealth(-this.config.missDamage);
       this.streak = 0;
       this._events.push({
         type: 'shark-missed',
         sharkId: missed.id,
         questionId: missed.questionId,
         alpha: missed.alpha,
+        displayAlpha: missed.displayAlpha,
         answers: missed.answers.slice(),
         typedAnswers: missed.typedAnswers.slice(),
         remaining: missed.remaining.slice(),
-        lives: this.lives,
+        health: this.health,
+        maxHealth: this.maxHealth,
+        healthDelta: missHealthDelta,
         streak: this.streak
       });
     }
 
-    if (this.lives === 0 && this.status === 'running') {
-      this.status = 'game-over';
-      this._events.push({
-        type: 'game-over',
-        lives: this.lives,
-        score: this.score,
-        streak: this.streak
-      });
-    }
+    this._enterGameOver();
   },
 
   // Remove and return all queued events since the last drain.
@@ -377,7 +408,8 @@ AlphasharkEngine.prototype = {
     var self = this;
     return {
       status: this.status,
-      lives: this.lives,
+      health: this.health,
+      maxHealth: this.maxHealth,
       score: this.score,
       streak: this.streak,
       elapsedMs: this.elapsedMs,

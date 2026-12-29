@@ -172,20 +172,25 @@ test('a matching alphagram that is not a solution is reported as a wrong answer'
     reason: 'wrong-answer',
     word: 'STOPER',
     sharkId: 1,
-    alpha: 'EOPRST'
+    alpha: 'EOPRST',
+    health: 98
   });
   assert.deepStrictEqual(engine.drainEvents(), [{
     type: 'word-rejected',
     word: 'STOPER',
     reason: 'wrong-answer',
     sharkId: 1,
-    alpha: 'EOPRST'
+    alpha: 'EOPRST',
+    health: 98,
+    maxHealth: 100,
+    healthDelta: -2
   }]);
 
   const snapshot = engine.getSnapshot();
   assert.deepStrictEqual(snapshot.sharks[0].remaining, ['POSTER', 'PRESTO']);
   assert.deepStrictEqual(snapshot.sharks[0].typedAnswers, []);
   assert.strictEqual(snapshot.score, 0);
+  assert.strictEqual(snapshot.health, 98);
 
   assert.deepStrictEqual(engine.submitWord('NOPE'), {
     accepted: false,
@@ -217,8 +222,8 @@ test('a typed solution targets the shark whose remaining answers contain it', fu
                          [['AB'], ['CD']]);
 });
 
-test('reaching the player emits each miss once and game-over once at zero lives', function () {
-  const engine = new AlphasharkEngine({ lives: 2 });
+test('reaching the player emits each miss once and game-over once at zero health', function () {
+  const engine = new AlphasharkEngine({ maxHealth: 48 });
   engine.start();
   engine.spawnShark({
     questionId: 'a', alpha: 'AB', answers: ['AB', 'BA'], lane: 0, travelMs: 1000
@@ -235,7 +240,7 @@ test('reaching the player emits each miss once and game-over once at zero lives'
 
   engine.tick(999);
   assert.strictEqual(engine.status, 'running');
-  assert.strictEqual(engine.lives, 2);
+  assert.strictEqual(engine.health, 48);
   assert.deepStrictEqual(engine.drainEvents(), []);
 
   engine.tick(1);
@@ -246,14 +251,16 @@ test('reaching the player emits each miss once and game-over once at zero lives'
   assert.deepStrictEqual(missed[0].remaining, ['BA']);
   assert.deepStrictEqual(missed[0].typedAnswers, ['AB']);
   assert.deepStrictEqual(missed[1].remaining, ['DC']);
-  assert.strictEqual(missed[0].lives, 1);
-  assert.strictEqual(missed[1].lives, 0);
-  assert.strictEqual(events[2].lives, 0);
+  assert.strictEqual(missed[0].health, 24);
+  assert.strictEqual(missed[1].health, 0);
+  assert.strictEqual(missed[0].healthDelta, -24);
+  assert.strictEqual(missed[1].healthDelta, -24);
+  assert.strictEqual(events[2].health, 0);
   assert.strictEqual(events[2].score, 20);
 
   const snapshot = engine.getSnapshot();
   assert.strictEqual(snapshot.status, 'game-over');
-  assert.strictEqual(snapshot.lives, 0);
+  assert.strictEqual(snapshot.health, 0);
   assert.strictEqual(snapshot.streak, 0);
   assert.strictEqual(snapshot.sharks.length, 1);
   assert.strictEqual(snapshot.sharks[0].questionId, 'c');
@@ -270,7 +277,7 @@ test('reaching the player emits each miss once and game-over once at zero lives'
 });
 
 test('pause freezes movement and reset clears the game', function () {
-  const engine = new AlphasharkEngine({ lives: 1 });
+  const engine = new AlphasharkEngine({ maxHealth: 24 });
   engine.start();
   engine.spawnShark({
     questionId: 'a', alpha: 'AB', answers: ['AB'], lane: 0, travelMs: 1000
@@ -287,11 +294,11 @@ test('pause freezes movement and reset clears the game', function () {
   assert.strictEqual(engine.resume(), true);
   engine.tick(600);
   assert.strictEqual(engine.status, 'game-over');
-  assert.strictEqual(engine.lives, 0);
+  assert.strictEqual(engine.health, 0);
 
   engine.reset();
   assert.strictEqual(engine.status, 'ready');
-  assert.strictEqual(engine.lives, 1);
+  assert.strictEqual(engine.health, 24);
   assert.strictEqual(engine.score, 0);
   assert.strictEqual(engine.streak, 0);
   assert.deepStrictEqual(engine.getSnapshot().sharks, []);
@@ -307,7 +314,6 @@ test('pause freezes movement and reset clears the game', function () {
 
 test('score and streak rewards accumulate and reset on a miss', function () {
   const engine = new AlphasharkEngine({
-    lives: 3,
     wordPoints: 10,
     completionBonusPerLengthSquared: 1,
     streakBonus: 5
@@ -333,62 +339,162 @@ test('score and streak rewards accumulate and reset on a miss', function () {
   assert.strictEqual(result.streak, 2);
 
   engine.tick(1000);
-  assert.strictEqual(engine.lives, 2);
+  assert.strictEqual(engine.health, 76);
   assert.strictEqual(engine.streak, 0);
   assert.strictEqual(engine.score, 53);
 });
 
-test('awards an extra life at each 5000-point threshold', function () {
-  const engine = new AlphasharkEngine({
-    lives: 2,
-    wordPoints: 5000,
-    completionBonusPerLengthSquared: 1,
-    streakBonus: 0,
-    extraLifeScoreInterval: 5000
+test('health defaults are 100 max, +1 answer, +2 solve, -2 wrong, -24 miss', function () {
+  const engine = new AlphasharkEngine();
+  assert.strictEqual(engine.config.maxHealth, 100);
+  assert.strictEqual(engine.config.answerHeal, 1);
+  assert.strictEqual(engine.config.solveHeal, 2);
+  assert.strictEqual(engine.config.wrongAnswerDamage, 2);
+  assert.strictEqual(engine.config.missDamage, 24);
+  assert.strictEqual(engine.config.extraLifeScoreInterval, undefined,
+                     'the score milestone extra-life feature is gone');
+  assert.strictEqual(engine.health, 100);
+  assert.strictEqual(engine.maxHealth, 100);
+  assert.strictEqual(engine.getSnapshot().health, 100);
+  assert.strictEqual(engine.getSnapshot().maxHealth, 100);
+});
+
+test('accepted answers and completed sharks heal up to max health', function () {
+  const engine = new AlphasharkEngine({ maxHealth: 300 });
+  engine.start();
+  engine.spawnShark({
+    questionId: 'q1', alpha: 'EOPRST', answers: ['POSTER', 'PRESTO'],
+    lane: 0, travelMs: 10000
   });
+  for (let i = 0; i < 5; i++) { engine.submitWord('STOPER'); }
+  engine.drainEvents();
+  assert.strictEqual(engine.health, 290);
+
+  assert.strictEqual(engine.submitWord('POSTER').health, 291,
+                     'a non-final answer heals +1');
+  assert.strictEqual(engine.health, 291);
+  let events = engine.drainEvents();
+  assert.strictEqual(events[0].health, 291);
+  assert.strictEqual(events[0].maxHealth, 300);
+  assert.strictEqual(events[0].healthDelta, 1);
+
+  assert.strictEqual(engine.submitWord('PRESTO').health, 294,
+                     'the final answer heals +1 and completion heals +2');
+  assert.strictEqual(engine.health, 294);
+  events = engine.drainEvents();
+  assert.strictEqual(events[0].type, 'word-accepted');
+  assert.strictEqual(events[0].health, 292);
+  assert.strictEqual(events[0].healthDelta, 1);
+  assert.strictEqual(events[1].type, 'shark-solved');
+  assert.strictEqual(events[1].health, 294);
+  assert.strictEqual(events[1].healthDelta, 2);
+
+  const capped = new AlphasharkEngine({ maxHealth: 100 });
+  capped.start();
+  capped.spawnShark({
+    questionId: 'q2', alpha: 'AB', answers: ['AB'], lane: 0, travelMs: 1000
+  });
+  capped.submitWord('AB');
+  assert.strictEqual(capped.health, 100, 'healing is capped at max health');
+});
+
+test('only true wrong answers damage health; typos and duplicates are exempt', function () {
+  const engine = new AlphasharkEngine();
+  engine.start();
+  engine.spawnShark({
+    questionId: 'q1', alpha: 'EOPRST', answers: ['POSTER', 'PRESTO'],
+    lane: 0, travelMs: 10000
+  });
+  engine.drainEvents();
+
+  engine.submitWord('ZZZZZZ'); // typo / invalid
+  engine.submitWord('POSTER'); // accepted, full health stays capped
+  engine.submitWord('POSTER'); // duplicate
+  assert.strictEqual(engine.health, 100);
+  engine.drainEvents();
+
+  const wrong = engine.submitWord('STOPER');
+  assert.strictEqual(wrong.health, 98);
+  assert.strictEqual(engine.health, 98);
+  const events = engine.drainEvents();
+  assert.strictEqual(events.length, 1);
+  assert.strictEqual(events[0].type, 'word-rejected');
+  assert.strictEqual(events[0].reason, 'wrong-answer');
+  assert.strictEqual(events[0].health, 98);
+  assert.strictEqual(events[0].healthDelta, -2);
+});
+
+test('a wrong answer can end the game at zero health', function () {
+  const engine = new AlphasharkEngine({ maxHealth: 4 });
+  engine.start();
+  engine.spawnShark({
+    questionId: 'q1', alpha: 'EOPRST', answers: ['POSTER', 'PRESTO'],
+    lane: 0, travelMs: 10000
+  });
+  engine.drainEvents();
+
+  let result = engine.submitWord('STOPER');
+  assert.strictEqual(result.accepted, false);
+  assert.strictEqual(result.reason, 'wrong-answer');
+  assert.strictEqual(result.health, 2);
+  assert.strictEqual(engine.status, 'running');
+  engine.drainEvents();
+
+  result = engine.submitWord('STOPER');
+  assert.strictEqual(result.health, 0);
+  const events = engine.drainEvents();
+  assert.deepStrictEqual(events.map(function (event) { return event.type; }),
+                         ['word-rejected', 'game-over']);
+  assert.strictEqual(events[1].health, 0);
+  assert.strictEqual(engine.status, 'game-over');
+  assert.strictEqual(engine.getSnapshot().status, 'game-over');
+  assert.strictEqual(engine.getSnapshot().health, 0);
+  assert.deepStrictEqual(engine.submitWord('POSTER'),
+                         { accepted: false, reason: 'not-running', word: 'POSTER' });
+});
+
+test('miss damage is flat and clamps at zero', function () {
+  const engine = new AlphasharkEngine({ maxHealth: 30 });
   engine.start();
   engine.spawnShark({
     questionId: 'a', alpha: 'AB', answers: ['AB'], lane: 0, travelMs: 1000
   });
-  let result = engine.submitWord('AB');
-  assert.strictEqual(result.score, 5004);
-  assert.strictEqual(engine.lives, 3, 'crossing 5000 awards an extra life');
-
   engine.spawnShark({
     questionId: 'b', alpha: 'CD', answers: ['CD'], lane: 1, travelMs: 1000
   });
-  result = engine.submitWord('CD');
-  assert.strictEqual(result.score, 10008);
-  assert.strictEqual(engine.lives, 4, 'crossing 10000 awards another life');
+  engine.drainEvents();
+  engine.tick(1000);
 
+  const events = engine.drainEvents();
+  const missed = eventsOfType(events, 'shark-missed');
+  assert.strictEqual(missed.length, 2);
+  assert.strictEqual(missed[0].health, 6);
+  assert.strictEqual(missed[0].healthDelta, -24);
+  assert.strictEqual(missed[1].health, 0);
+  assert.strictEqual(missed[1].healthDelta, -6);
+  assert.strictEqual(events[2].type, 'game-over');
+  assert.strictEqual(engine.health, 0);
+});
+
+test('eight solved single-anagram sharks offset one missed shark', function () {
+  const engine = new AlphasharkEngine({ maxHealth: 1000 });
+  engine.start();
   engine.spawnShark({
-    questionId: 'c', alpha: 'EF', answers: ['EF'], lane: 2, travelMs: 1000
+    questionId: 'miss', alpha: 'AB', answers: ['AB'], lane: 0, travelMs: 1000
   });
   engine.tick(1000);
-  assert.strictEqual(engine.lives, 3, 'a miss still consumes one life');
+  assert.strictEqual(engine.health, 976);
+  engine.drainEvents();
 
-  engine.reset();
-  assert.strictEqual(engine.lives, 2);
-  assert.strictEqual(engine.score, 0);
-
-  const normal = new AlphasharkEngine();
-  assert.strictEqual(normal.config.extraLifeScoreInterval, 5000);
-  normal.start();
-  normal.spawnShark({
-    questionId: 'n', alpha: 'AB', answers: ['AB'], lane: 0, travelMs: 1000
-  });
-  normal.submitWord('AB');
-  assert.strictEqual(normal.lives, 3, 'small scores do not award extra lives');
-
-  const disabled = new AlphasharkEngine({
-    lives: 3, wordPoints: 10000, extraLifeScoreInterval: 0
-  });
-  disabled.start();
-  disabled.spawnShark({
-    questionId: 'd', alpha: 'AB', answers: ['AB'], lane: 0, travelMs: 1000
-  });
-  disabled.submitWord('AB');
-  assert.strictEqual(disabled.lives, 3, 'an interval of 0 disables extra lives');
+  for (let i = 0; i < 8; i++) {
+    engine.spawnShark({
+      questionId: 'q' + i, alpha: 'CD', answers: ['CD'], lane: 0, travelMs: 1000
+    });
+    engine.submitWord('CD');
+    engine.drainEvents();
+  }
+  assert.strictEqual(engine.health, 1000,
+                     '8 * (+1 answer +2 solve) offsets a -24 miss');
 });
 
 test('snapshots are detached from the live game state', function () {

@@ -123,6 +123,55 @@
   font-size: 1.05em;
 }
 
+.alphasharkBiteReview {
+  margin: 6px 0 8px 0;
+  max-height: 150px;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.alphasharkBiteShark {
+  margin: 4px 0;
+}
+
+.alphasharkBiteAlpha {
+  margin: 0 0 2px 0;
+  color: #ffd166;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+}
+
+.alphasharkBiteAnswers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+}
+
+.alphasharkBiteAnswer {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: bold;
+}
+
+.alphasharkBiteAnswerCorrect {
+  color: #7ee787;
+}
+
+.alphasharkBiteAnswerCorrect::before {
+  content: '\2713';
+  margin-right: 0.8em;
+}
+
+.alphasharkBiteAnswerMissing {
+  color: #ff7b72;
+}
+
+.alphasharkBiteAnswerMissing::before {
+  content: '\2717';
+  margin-right: 0.8em;
+}
+
 .alphasharkStatus {
   opacity: 0.8;
   font-size: 0.9em;

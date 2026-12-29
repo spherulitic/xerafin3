@@ -68,7 +68,8 @@
   function emptySnapshot() {
     return {
       status: 'ready',
-      lives: 3,
+      health: 100,
+      maxHealth: 100,
       score: 0,
       streak: 0,
       sharks: [],
@@ -1270,8 +1271,14 @@
     },
 
     _drawHud: function (ctx, snapshot, layout) {
-      var lives = (snapshot && isFiniteNumber(Number(snapshot.lives)))
-        ? Number(snapshot.lives) : 0;
+      var hasHealth = snapshot && typeof snapshot.health !== 'undefined' &&
+        snapshot.health !== null && isFiniteNumber(Number(snapshot.health));
+      var health = hasHealth ? Number(snapshot.health) : 0;
+      var maxHealth = (snapshot && typeof snapshot.maxHealth !== 'undefined' &&
+        snapshot.maxHealth !== null && isFiniteNumber(Number(snapshot.maxHealth)) &&
+        Number(snapshot.maxHealth) > 0) ? Number(snapshot.maxHealth) : 100;
+      if (health < 0) { health = 0; }
+      if (health > maxHealth) { health = maxHealth; }
       var score = (snapshot && isFiniteNumber(Number(snapshot.score)))
         ? Number(snapshot.score) : 0;
       var streak = (snapshot && isFiniteNumber(Number(snapshot.streak)))
@@ -1290,30 +1297,29 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#f4fbff';
       var y = hudHeight / 2 + 1;
-      var drewLives = false;
-      var lifeEntry = this.assetManifest && this.assetManifest.life;
-      var lifeFrames = lifeEntry && lifeEntry.frames;
-      if (this.images.life && lifeEntry && lifeFrames &&
-          lives >= 0 && Math.floor(lives) === lives) {
-        var iconWidth = Number(lifeFrames.width) || 48;
-        var iconGap = 4;
-        var availableWidth = 422 - 18;
-        var totalWidth = lives > 0
-          ? lives * iconWidth + (lives - 1) * iconGap : 0;
-        var iconScale = totalWidth > availableWidth
-          ? availableWidth / totalWidth : 1;
-        var drawnWidth = iconWidth * iconScale;
-        var drawnGap = iconGap * iconScale;
-        for (var li = 0; li < lives; li++) {
-          this._drawSpriteFrame(ctx, this.images.life, lifeEntry, 0,
-                                18 + drawnWidth / 2 + li * (drawnWidth + drawnGap),
-                                hudHeight / 2, iconScale);
-        }
-        drewLives = true;
+
+      var barX = 18;
+      var barWidth = 280;
+      var barHeight = 22;
+      var barY = (hudHeight - barHeight) / 2;
+      ctx.fillStyle = 'rgba(190, 244, 255, 0.18)';
+      ctx.fillRect(barX, barY, barWidth, barHeight);
+      if (hasHealth && health > 0) {
+        var ratio = health / maxHealth;
+        ctx.fillStyle = ratio > 0.5 ? '#7ee787'
+          : (ratio > 0.25 ? '#ffd166' : '#ff7b72');
+        ctx.fillRect(barX, barY, barWidth * ratio, barHeight);
       }
-      if (!drewLives) { ctx.fillText('LIVES ' + lives, 18, y); }
-      ctx.fillText('SCORE ' + score, 440, y);
-      ctx.fillText('STREAK ' + streak, 800, y);
+      ctx.strokeStyle = '#bff4ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.rect(barX, barY, barWidth, barHeight);
+      ctx.stroke();
+      ctx.fillStyle = '#f4fbff';
+      ctx.fillText(hasHealth ? ('HEALTH ' + Math.round(health)) : 'HEALTH --',
+                   barX + barWidth + 18, y);
+      ctx.fillText('SCORE ' + score, 580, y);
+      ctx.fillText('STREAK ' + streak, 860, y);
       ctx.restore();
     }
   };
