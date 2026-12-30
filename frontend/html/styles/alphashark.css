@@ -134,6 +134,12 @@
   margin: 4px 0;
 }
 
+.alphasharkBiteFish {
+  margin: 0 0 2px 0;
+  font-size: 0.9em;
+  opacity: 0.85;
+}
+
 .alphasharkBiteAlpha {
   margin: 0 0 2px 0;
   color: #ffd166;

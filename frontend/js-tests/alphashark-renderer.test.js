@@ -1004,6 +1004,40 @@ test('every species sheet provides all six poses across all five tiers', functio
   });
 });
 
+test('species bite wording matches each fish and falls back to shark', function () {
+  const { renderer } = makeSpeciesRenderer();
+  const expected = {
+    shark: 'Shark Bite!',
+    anglerfish: 'Anglerfish Bite!',
+    barracuda: 'Barracuda Bite!',
+    garpike: 'Garpike Bite!',
+    jellyfish: 'Jellyfish Sting!',
+    lionfish: 'Lionfish Bite!',
+    octopus: 'Octopus Bite!',
+    pufferfish: 'Pufferfish Bite!',
+    stingray: 'Stingray Sting!'
+  };
+  Object.keys(expected).forEach(function (key) {
+    assert.strictEqual(renderer.speciesBiteLabel(key), expected[key]);
+  });
+  assert.strictEqual(renderer.speciesBiteLabel('unknown'), 'Shark Bite!');
+  assert.strictEqual(renderer.speciesName('lionfish'), 'Lionfish');
+});
+
+test('missed events carry the resolved fish species for bite wording', function () {
+  const { renderer } = makeSpeciesRenderer();
+  renderer.resize(800, 600, 1);
+  const event = {
+    type: 'shark-missed', sharkId: 1, alpha: 'ABCD',
+    answers: ['ABCD'], typedAnswers: []
+  };
+  renderer.handleEvent(event, 1000);
+  assert.strictEqual(event.species, 'jellyfish');
+  assert.strictEqual(renderer.effects.find(function (effect) {
+    return effect.type === 'swallow';
+  }).species, event.species);
+});
+
 test('defeat and swallow effects keep the shark species, including stored fallback', function () {
   const { renderer, ctx } = makeSpeciesRenderer();
   renderer.resize(800, 600, 1);

@@ -611,14 +611,14 @@ Alphashark.prototype = {
         missedEvents.push(events[e]);
       }
     }
-    if (this.engine.status === 'game-over') {
-      this._emitEvents(events, now);
-      this._beginGameOverSequence();
-      return;
-    }
     if (missedEvents.length) {
       this._emitEvents(events, now);
       this._beginBiteSequence(missedEvents);
+      return;
+    }
+    if (this.engine.status === 'game-over') {
+      this._emitEvents(events, now);
+      this._beginGameOverSequence();
       return;
     }
     var sched = this.scheduler.tick(dt);
@@ -790,6 +790,34 @@ Alphashark.prototype = {
     this._finishTerminal('ended', null);
   },
 
+  _speciesBiteLabel: function (event) {
+    var species = (event && event.species) || 'shark';
+    if (this.renderer && typeof this.renderer.speciesBiteLabel === 'function') {
+      return this.renderer.speciesBiteLabel(species);
+    }
+    return 'Shark Bite!';
+  },
+
+  _speciesName: function (event) {
+    var species = (event && event.species) || 'shark';
+    if (this.renderer && typeof this.renderer.speciesName === 'function') {
+      return this.renderer.speciesName(species);
+    }
+    return 'Shark';
+  },
+
+  _biteHeading: function (missedEvents) {
+    var events = Array.isArray(missedEvents) ? missedEvents : [];
+    if (!events.length) { return 'Shark Bite!'; }
+    var first = this._speciesBiteLabel(events[0]);
+    for (var i = 1; i < events.length; i++) {
+      if (this._speciesBiteLabel(events[i]) !== first) {
+        return 'Fish Attack!';
+      }
+    }
+    return first;
+  },
+
   _beginBiteSequence: function (missedEvents) {
     if (this.destroyed) { return; }
     this.state = 'bite';
@@ -799,11 +827,11 @@ Alphashark.prototype = {
     this._hideWaveBanner();
     this._clearAnswerBoxFlash();
     if (this.startOverlay) { this.startOverlay.hidden = true; }
-    this._setInputEnabled(false, 'Shark bite!');
+    this._setInputEnabled(false, this._biteHeading(this._pendingMissed));
     this._setButtons('Pause', 'End', false, false);
   },
 
-  _renderBiteSplash: function (health, maxHealth, missedEvents) {
+  _renderBiteSplash: function (health, maxHealth, missedEvents, fatal) {
     var host = this.startOverlay || this.stage;
     if (!host) { return; }
     var self = this;
@@ -812,8 +840,11 @@ Alphashark.prototype = {
     var card = document.createElement('div');
     card.className = 'alphasharkStart alphasharkBiteSplash';
 
+    var heading = this._biteHeading(missedEvents);
+    var showFishNames = heading === 'Fish Attack!';
+
     var title = document.createElement('h3');
-    title.textContent = 'Shark Bite!';
+    title.textContent = heading;
     card.appendChild(title);
 
     var max = (isFinite(Number(maxHealth)) && Number(maxHealth) > 0)
@@ -834,6 +865,13 @@ Alphashark.prototype = {
         var missed = missedEvents[m] || {};
         var block = document.createElement('div');
         block.className = 'alphasharkBiteShark';
+
+        if (showFishNames) {
+          var fish = document.createElement('p');
+          fish.className = 'alphasharkBiteFish';
+          fish.textContent = this._speciesName(missed);
+          block.appendChild(fish);
+        }
 
         var alphagram = document.createElement('p');
         alphagram.className = 'alphasharkBiteAlpha';
@@ -870,7 +908,9 @@ Alphashark.prototype = {
     var status = document.createElement('p');
     status.className = 'alphasharkStatus';
     status.id = 'alphasharkStartStatus';
-    status.textContent = 'Take a breath. Press Enter or click Continue to resume.';
+    status.textContent = fatal
+      ? 'Out of health. Press Enter or click Continue.'
+      : 'Take a breath. Press Enter or click Continue to resume.';
     card.appendChild(status);
 
     var button = document.createElement('button');
@@ -894,9 +934,10 @@ Alphashark.prototype = {
     this._clearAnswerBoxFlash();
     var health = this.engine ? this.engine.health : 0;
     var maxHealth = this.engine ? this.engine.maxHealth : 100;
-    this._renderBiteSplash(health, maxHealth, this._pendingMissed);
+    var fatal = !!(this.engine && this.engine.status === 'game-over');
+    this._renderBiteSplash(health, maxHealth, this._pendingMissed, fatal);
     if (this.startOverlay) { this.startOverlay.hidden = false; }
-    this._setInputEnabled(false, 'Shark bite!');
+    this._setInputEnabled(false, this._biteHeading(this._pendingMissed));
     this._setButtons('Pause', 'End', false, true);
     var button = document.getElementById('alphasharkContinueButton');
     if (button) { try { button.focus(); } catch (e) {} }
@@ -904,6 +945,12 @@ Alphashark.prototype = {
 
   resumeAfterBite: function () {
     if (this.destroyed || this.state !== 'bite-splash') { return; }
+    if (this.engine && this.engine.status === 'game-over') {
+      this._biteElapsedMs = 0;
+      this._pendingMissed = [];
+      this._showGameOverSplash();
+      return;
+    }
     this.state = 'active';
     this._biteElapsedMs = 0;
     this._pendingMissed = [];
@@ -996,8 +1043,9 @@ Alphashark.prototype = {
     else if (this.state === 'ended') {
       snapshot.status = 'ended';
     }
-    else if (this.state === 'dying') {
-      // Keep the canvas overlay hidden while the swallow animation plays.
+    else if (this.state === 'dying' || this.state === 'bite' ||
+             this.state === 'bite-splash') {
+      // Keep the canvas overlay hidden while a bite is being reviewed.
       snapshot.status = 'running';
     }
     else if (this.state === 'ready' || this.state === 'loading' ||
