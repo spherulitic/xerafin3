@@ -9,7 +9,7 @@ var ALPHASHARK_ASSET_MANIFEST = (function () {
     width: 240,
     height: 120,
     tierRows: 3,
-    tierOrder: ['palegreen', 'khaki', 'salmon', 'plum', 'crimson'],
+    tierOrder: ['azure', 'plum', 'palegreen', 'yellowgreen', 'crimson'],
     swim: [0, 1],
     swallow: [2],
     hit: [3],

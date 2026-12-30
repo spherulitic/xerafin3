@@ -151,15 +151,16 @@ test('shark progress outside 0..1 is clamped', function () {
   close(after.x, end.x);
 });
 
-test('solution counts map to the five existing-palette color tiers', function () {
+test('remaining solution counts map to the shared palette tiers', function () {
   const tiers = [1, 2, 3, 4, 5, 9].map(function (count) {
     return AlphasharkLayout.solutionTier(count);
   });
   assert.deepStrictEqual(tiers.map(function (tier) { return tier.tier; }),
                          [1, 2, 3, 4, 5, 5]);
   assert.deepStrictEqual(tiers.map(function (tier) { return tier.color; }),
-                         ['palegreen', 'khaki', 'salmon', 'plum', 'crimson', 'crimson']);
+                         ['azure', 'plum', 'palegreen', 'yellowgreen',
+                          'crimson', 'crimson']);
   assert.deepStrictEqual(AlphasharkLayout.solutionTier(0), {
-    tier: 1, key: 'one', color: 'palegreen'
+    tier: 1, key: 'one', color: 'azure'
   });
 });
