@@ -49,12 +49,16 @@
   var SPECIES_BUCKETS = {
     short: ['jellyfish', 'pufferfish', 'stingray'],
     long: ['shark', 'anglerfish', 'barracuda', 'garpike',
-           'lionfish', 'octopus', 'pufferfish', 'stingray']
+           'lionfish', 'pufferfish', 'stingray'],
+    eight: ['shark', 'anglerfish', 'barracuda', 'garpike',
+            'lionfish', 'octopus', 'pufferfish', 'stingray']
   };
 
   function speciesBucket(alpha) {
     var length = String(alpha || '').length;
-    return length <= 4 ? SPECIES_BUCKETS.short : SPECIES_BUCKETS.long;
+    if (length <= 4) { return SPECIES_BUCKETS.short; }
+    if (length === 8) { return SPECIES_BUCKETS.eight; }
+    return SPECIES_BUCKETS.long;
   }
 
   function rotationIndex(seed, length) {
