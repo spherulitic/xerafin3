@@ -108,7 +108,8 @@ deterministically by the shark id so a shark never changes species mid-life:
 | Alphagram length | Species |
 | --- | --- |
 | 2-4 | `jellyfish`, `pufferfish`, `stingray` (rotation) |
-| 5+ | `shark`, `anglerfish`, `barracuda`, `garpike`, `lionfish`, `octopus`, `pufferfish`, `stingray` (rotation; every species except `jellyfish`) |
+| 5-7, 9+ | `shark`, `anglerfish`, `barracuda`, `garpike`, `lionfish`, `pufferfish`, `stingray` (rotation; every species except `jellyfish` and `octopus`) |
+| 8 | `octopus` |
 
 If a selected species image fails to load, the renderer tries the other species
 in the same length bucket, then `shark`, then any loaded species, then the

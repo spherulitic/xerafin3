@@ -923,10 +923,36 @@ test('species selection is deterministic and rotated by alphagram length', funct
       previewShark(8, 'ABCDEFGHIJKL', 1),
       previewShark(9, 'ABCDEFGHIJKLM', 2)
     ]),
-    ['shark.png', 'anglerfish.png', 'barracuda.png', 'garpike.png',
-     'lionfish.png', 'octopus.png', 'pufferfish.png', 'stingray.png',
-     'shark.png'],
-    '5+ letter words rotate every species except jellyfish');
+    ['shark.png', 'anglerfish.png', 'barracuda.png', 'octopus.png',
+     'lionfish.png', 'pufferfish.png', 'stingray.png', 'shark.png',
+     'anglerfish.png'],
+    '5-7 and 9+ letter words rotate every species except jellyfish and octopus');
+});
+
+test('eight-letter words always select octopus and octopus is used nowhere else', function () {
+  const { renderer, ctx } = makeSpeciesRenderer();
+  renderer.resize(800, 600, 1);
+
+  assert.deepStrictEqual(
+    renderSpecies(renderer, ctx, [
+      previewShark(1, 'ABCDEFGH', 0),
+      previewShark(2, 'EOPRSTUV', 1),
+      previewShark(7, 'LMNOPQRS', 2)
+    ]),
+    ['octopus.png', 'octopus.png', 'octopus.png'],
+    'every 8-letter alphagram uses octopus');
+
+  const otherLengths = [
+    previewShark(1, 'ABCDE', 0),
+    previewShark(2, 'ABCDEF', 1),
+    previewShark(3, 'ABCDEFG', 2),
+    previewShark(4, 'ABCDEFGHI', 0),
+    previewShark(5, 'ABCDEFGHIJ', 1),
+    previewShark(6, 'ABCDEFGHIJK', 2)
+  ];
+  const rendered = renderSpecies(renderer, ctx, otherLengths);
+  assert.strictEqual(rendered.indexOf('octopus.png'), -1,
+                     'octopus is not selected for lengths other than 8');
 });
 
 test('a shark keeps the same species across swim frames and animation time', function () {
@@ -992,7 +1018,7 @@ test('defeat and swallow effects keep the shark species, including stored fallba
   }, 2000);
   assert.strictEqual(renderer.effects.find(function (effect) {
     return effect.type === 'swallow';
-  }).species, 'pufferfish', 'missed event resolves the species from its alpha');
+  }).species, 'stingray', 'missed event resolves the species from its alpha');
 
   renderer.effects = [];
   renderSpecies(renderer, ctx, [previewShark(2, 'ABCDEFG', 0)], 3000);
