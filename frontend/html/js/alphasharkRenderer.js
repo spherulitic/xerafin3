@@ -37,10 +37,10 @@
   }
 
   var TIER_STYLES = {
-    palegreen: { fill: '#98fb98', dark: '#3f7f4c', light: '#dcffdc' },
-    khaki: { fill: '#f0e68c', dark: '#857b34', light: '#fff8c4' },
-    salmon: { fill: '#fa8072', dark: '#8e4037', light: '#ffd1c8' },
+    azure: { fill: '#f0ffff', dark: '#3d6f76', light: '#ffffff' },
     plum: { fill: '#dda0dd', dark: '#744374', light: '#f8dcf8' },
+    palegreen: { fill: '#98fb98', dark: '#3f7f4c', light: '#dcffdc' },
+    yellowgreen: { fill: '#9acd32', dark: '#516e17', light: '#d9f0a3' },
     crimson: { fill: '#dc143c', dark: '#700a1e', light: '#ff8fa3' }
   };
 
@@ -49,12 +49,16 @@
   var SPECIES_BUCKETS = {
     short: ['jellyfish', 'pufferfish', 'stingray'],
     long: ['shark', 'anglerfish', 'barracuda', 'garpike',
-           'lionfish', 'octopus', 'pufferfish', 'stingray']
+           'lionfish', 'pufferfish', 'stingray'],
+    eight: ['shark', 'anglerfish', 'barracuda', 'garpike',
+            'lionfish', 'octopus', 'pufferfish', 'stingray']
   };
 
   function speciesBucket(alpha) {
     var length = String(alpha || '').length;
-    return length <= 4 ? SPECIES_BUCKETS.short : SPECIES_BUCKETS.long;
+    if (length <= 4) { return SPECIES_BUCKETS.short; }
+    if (length === 8) { return SPECIES_BUCKETS.eight; }
+    return SPECIES_BUCKETS.long;
   }
 
   function rotationIndex(seed, length) {
@@ -267,11 +271,18 @@
     },
 
     _tierForEvent: function (event) {
+      if (event && typeof event.remaining !== 'undefined') {
+        var remaining = Array.isArray(event.remaining)
+          ? event.remaining.length : Number(event.remaining);
+        if (isFinite(remaining)) {
+          return Layout.solutionTier(Math.max(1, remaining));
+        }
+      }
       var total = Number(event && event.totalSolutions);
       if (!isFinite(total) || total < 1) {
         total = (event && Array.isArray(event.answers)) ? event.answers.length : 1;
       }
-      return Layout.solutionTier(total);
+      return Layout.solutionTier(Math.max(1, total));
     },
 
     _styleForEvent: function (event) {
@@ -803,7 +814,7 @@
         var total = answers.length || (remaining.length + typed.length);
         if (total < 1) { total = 1; }
         var remainingCount = Math.min(total, remaining.length);
-        var tier = Layout.solutionTier(total);
+        var tier = Layout.solutionTier(remainingCount);
         var style = TIER_STYLES[tier.color] || TIER_STYLES.palegreen;
         var fontLogical = layout.labelFontLogical;
         var countFontLogical = fontLogical * 0.8;

@@ -334,6 +334,7 @@ AlphasharkEngine.prototype = {
         alpha: target.alpha,
         answers: target.answers.slice(),
         typedAnswers: target.typedAnswers.slice(),
+        remaining: remaining,
         totalSolutions: target.answers.length,
         score: this.score,
         streak: this.streak,

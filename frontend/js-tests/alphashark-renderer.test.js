@@ -98,8 +98,8 @@ test('draws alphagram labels, exact counts, tier colors, and HUD from a snapshot
   assert.ok(drawn.includes('STREAK 4'));
 
   const painted = fills(ctx);
-  assert.ok(painted.includes('#dc143c'), '5+ solution tier uses crimson');
-  assert.ok(painted.includes('#f0e68c'), '2 solution tier uses khaki');
+  assert.ok(painted.includes('#98fb98'), '3 remaining solutions use palegreen');
+  assert.ok(painted.includes('#f0ffff'), '1 remaining solution uses azure');
 });
 
 test('draws displayAlpha while keeping canonical alpha for snapshots and logic', function () {
@@ -362,7 +362,7 @@ test('the default asset manifest carries paths and frame/pivot metadata with ass
     assert.deepStrictEqual(entry.frames.defeat, [4, 5]);
     assert.strictEqual(entry.frames.tierRows, 3);
     assert.deepStrictEqual(entry.frames.tierOrder,
-                           ['palegreen', 'khaki', 'salmon', 'plum', 'crimson']);
+                           ['azure', 'plum', 'palegreen', 'yellowgreen', 'crimson']);
   });
 });
 
@@ -390,7 +390,7 @@ test('the sprite sheet files exist and PNG dimensions match the manifest grids',
   assert.deepStrictEqual(sharkFrames.defeat, [4, 5]);
   assert.strictEqual(sharkFrames.tierRows, 3);
   assert.deepStrictEqual(sharkFrames.tierOrder,
-                         ['palegreen', 'khaki', 'salmon', 'plum', 'crimson']);
+                         ['azure', 'plum', 'palegreen', 'yellowgreen', 'crimson']);
 });
 
 test('optional art loads through the manifest and is drawn when available', function () {
@@ -457,7 +457,7 @@ test('shark sprites use the tier rows from the combined sheet', function () {
     return op.op === 'drawImage' && op.args[3] === 240 && op.args[4] === 120;
   }).map(function (op) { return op.args[2]; }).sort(function (a, b) { return a - b; });
   assert.deepStrictEqual(draws, [0, 1440],
-                         'palegreen uses row 0 and crimson uses row 12');
+                         'azure uses row 0 and crimson uses row 12');
 });
 
 test('word acceptance shows the hit frame briefly, then returns to swimming', function () {
@@ -481,7 +481,7 @@ test('word acceptance shows the hit frame briefly, then returns to swimming', fu
     return op.op === 'drawImage' && op.args[3] === 240 && op.args[4] === 120;
   });
   assert.strictEqual(draws.length, 1);
-  assert.strictEqual(draws[0].args[2], 120, 'hit is frame 3 in the palegreen tier');
+  assert.strictEqual(draws[0].args[2], 120, 'hit is frame 3 in the azure tier');
 
   ctx.ops.length = 0;
   renderer.render(1300);
@@ -640,6 +640,83 @@ test('HUD draws a smooth health bar with severity colors and a text fallback', f
   assert.ok(texts(ctx).includes('HEALTH --'));
   assert.strictEqual(barFill(), undefined);
   assert.strictEqual(barBackground().width, 280);
+});
+
+test('shark tier color follows remaining solutions, not total solutions', function () {
+  const { renderer, ctx } = makeRenderer();
+  renderer.resize(800, 600, 1);
+  const answers = ['A', 'B', 'C', 'D', 'E'];
+  const cases = [
+    { remaining: answers.slice(0, 5), typed: [], color: '#dc143c', count: '5/5' },
+    { remaining: answers.slice(0, 4), typed: answers.slice(4), color: '#9acd32', count: '4/5' },
+    { remaining: answers.slice(0, 3), typed: answers.slice(3), color: '#98fb98', count: '3/5' },
+    { remaining: answers.slice(0, 2), typed: answers.slice(2), color: '#dda0dd', count: '2/5' },
+    { remaining: answers.slice(0, 1), typed: answers.slice(1), color: '#f0ffff', count: '1/5' }
+  ];
+
+  cases.forEach(function (item) {
+    ctx.ops.length = 0;
+    renderer.setPreviewSnapshot({
+      status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
+      sharks: [{
+        id: 1, alpha: 'EOPRST', answers: answers,
+        remaining: item.remaining, typedAnswers: item.typed,
+        lane: 0, progress: 0.4
+      }],
+      finished: []
+    });
+    renderer.render(100);
+    assert.ok(texts(ctx).includes(item.count), item.count + ' count stays visible');
+    assert.ok(fills(ctx).includes(item.color),
+              item.count + ' uses tier color ' + item.color);
+  });
+});
+
+test('shark sprite row follows remaining solutions as answers are found', function () {
+  const { renderer, ctx } = makeRenderer({
+    assetManifest: SHARK_ONLY_MANIFEST,
+    Image: makeFakeImage(false)
+  });
+  renderer.resize(800, 600, 1);
+  const answers = ['A', 'B', 'C', 'D', 'E'];
+  function rowYFor(remaining) {
+    ctx.ops.length = 0;
+    renderer.setPreviewSnapshot({
+      status: 'running', health: 100, maxHealth: 100, score: 0, streak: 0,
+      sharks: [{
+        id: 1, alpha: 'EOPRST', answers: answers,
+        remaining: remaining,
+        typedAnswers: answers.filter(function (a) { return remaining.indexOf(a) === -1; }),
+        lane: 0, progress: 0.4
+      }],
+      finished: []
+    });
+    renderer.render(100);
+    const draw = ctx.ops.find(function (op) {
+      return op.op === 'drawImage' && op.args[3] === 240 && op.args[4] === 120;
+    });
+    assert.ok(draw);
+    return draw.args[2];
+  }
+
+  assert.strictEqual(rowYFor(answers.slice(0, 5)), 1440, '5+ remaining: crimson row');
+  assert.strictEqual(rowYFor(answers.slice(0, 4)), 1080, '4 remaining: yellowgreen row');
+  assert.strictEqual(rowYFor(answers.slice(0, 3)), 720, '3 remaining: palegreen row');
+  assert.strictEqual(rowYFor(answers.slice(0, 2)), 360, '2 remaining: plum row');
+  assert.strictEqual(rowYFor(answers.slice(0, 1)), 0, '1 remaining: azure row');
+});
+
+test('event tiers use remaining counts for effects', function () {
+  const { renderer } = makeRenderer();
+  renderer.resize(800, 600, 1);
+  assert.strictEqual(renderer._tierForEvent({ remaining: 2, totalSolutions: 5 }).color,
+                     'plum');
+  assert.strictEqual(renderer._tierForEvent({ remaining: 0, totalSolutions: 5 }).color,
+                     'azure');
+  assert.strictEqual(renderer._tierForEvent({ remaining: ['A', 'B'] }).color,
+                     'plum');
+  assert.strictEqual(renderer._tierForEvent({ totalSolutions: 5 }).color,
+                     'crimson', 'events without remaining fall back to total solutions');
 });
 
 test('sprite drawing respects the manifest pivot', function () {
@@ -847,9 +924,45 @@ test('species selection is deterministic and rotated by alphagram length', funct
       previewShark(9, 'ABCDEFGHIJKLM', 2)
     ]),
     ['shark.png', 'anglerfish.png', 'barracuda.png', 'garpike.png',
+     'lionfish.png', 'pufferfish.png', 'stingray.png', 'shark.png',
+     'anglerfish.png'],
+    '5-7 and 9+ letter words rotate every species except jellyfish and octopus');
+});
+
+test('eight-letter words include octopus and other lengths never do', function () {
+  const { renderer, ctx } = makeSpeciesRenderer();
+  renderer.resize(800, 600, 1);
+
+  assert.deepStrictEqual(
+    renderSpecies(renderer, ctx, [
+      previewShark(1, 'ABCDEFGH', 0),
+      previewShark(2, 'EOPRSTUV', 1),
+      previewShark(3, 'LMNOPQRS', 2),
+      previewShark(4, 'ABCDEFGH', 0),
+      previewShark(5, 'EOPRSTUV', 1),
+      previewShark(6, 'LMNOPQRS', 2),
+      previewShark(7, 'ABCDEFGH', 0),
+      previewShark(8, 'EOPRSTUV', 1),
+      previewShark(9, 'LMNOPQRS', 2)
+    ]),
+    ['shark.png', 'anglerfish.png', 'barracuda.png', 'garpike.png',
      'lionfish.png', 'octopus.png', 'pufferfish.png', 'stingray.png',
      'shark.png'],
-    '5+ letter words rotate every species except jellyfish');
+    '8-letter words rotate every species except jellyfish, including octopus');
+
+  const otherLengths = [
+    previewShark(1, 'ABCDE', 0),
+    previewShark(2, 'ABCDEF', 1),
+    previewShark(3, 'ABCDEFG', 2),
+    previewShark(4, 'ABCDEFGHI', 0),
+    previewShark(5, 'ABCDEFGHIJ', 1),
+    previewShark(6, 'ABCDEFGHIJK', 2),
+    previewShark(7, 'ABCDEFGHIJKL', 0),
+    previewShark(8, 'ABCDEFGHIJKLM', 1)
+  ];
+  const rendered = renderSpecies(renderer, ctx, otherLengths);
+  assert.strictEqual(rendered.indexOf('octopus.png'), -1,
+                     'octopus is never selected for lengths other than 8');
 });
 
 test('a shark keeps the same species across swim frames and animation time', function () {
@@ -868,7 +981,7 @@ test('a shark keeps the same species across swim frames and animation time', fun
 test('every species sheet provides all six poses across all five tiers', function () {
   const { renderer, ctx } = makeSpeciesRenderer();
   renderer.resize(800, 600, 1);
-  const tiers = ['palegreen', 'khaki', 'salmon', 'plum', 'crimson'];
+  const tiers = ['azure', 'plum', 'palegreen', 'yellowgreen', 'crimson'];
 
   SPECIES_KEYS.forEach(function (key) {
     const entry = ALPHASHARK_ASSET_MANIFEST[key];
@@ -915,7 +1028,7 @@ test('defeat and swallow effects keep the shark species, including stored fallba
   }, 2000);
   assert.strictEqual(renderer.effects.find(function (effect) {
     return effect.type === 'swallow';
-  }).species, 'pufferfish', 'missed event resolves the species from its alpha');
+  }).species, 'stingray', 'missed event resolves the species from its alpha');
 
   renderer.effects = [];
   renderSpecies(renderer, ctx, [previewShark(2, 'ABCDEFG', 0)], 3000);
@@ -988,7 +1101,7 @@ test('all failed species use procedural drawing and still render effects', funct
   const drawn = renderSpecies(renderer, ctx, [shark], 0);
   assert.deepStrictEqual(drawn, [], 'no species sheet is drawn when all fail');
   assert.ok(texts(ctx).includes('AB'), 'alphagram label still renders');
-  assert.ok(fills(ctx).includes('#98fb98'), 'procedural body uses the tier color');
+  assert.ok(fills(ctx).includes('#f0ffff'), 'procedural body uses the tier color');
 
   renderer.handleEvent({
     type: 'shark-solved', sharkId: 1, alpha: 'AB',
