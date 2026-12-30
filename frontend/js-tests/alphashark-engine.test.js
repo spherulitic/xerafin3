@@ -151,6 +151,7 @@ test('a shark requires every solution and reports partial and duplicate words', 
   assert.strictEqual(events[1].reason, 'duplicate');
   assert.strictEqual(events[2].reason, 'invalid');
   assert.strictEqual(events[5].totalSolutions, 3);
+  assert.strictEqual(events[5].remaining, 0);
   assert.deepStrictEqual(engine.drainEvents(), []);
 });
 

@@ -23,9 +23,10 @@ var AlphasharkLayout = (function () {
   var LABEL_MIN_WIDTH_LOGICAL = 56;
   var MAX_DPR = 3;
 
-  // Five tiers: 1, 2, 3, 4, and 5+ solutions. Colors come from the existing
-  // dark quiz answer palette in core.xerafin.js (colorAnswers.dark).
-  var TIER_COLORS = ['palegreen', 'khaki', 'salmon', 'plum', 'crimson'];
+  // Five tiers: 1, 2, 3, 4, and 5+ remaining solutions. Colors come from the
+  // existing dark quiz answer palette in core.xerafin.js (colorAnswers.dark),
+  // matching the numbered color strip used by Wall of Words and Invaders.
+  var TIER_COLORS = ['azure', 'plum', 'palegreen', 'yellowgreen', 'crimson'];
   var TIER_KEYS = ['one', 'two', 'three', 'four', 'five-plus'];
 
   function finiteNonNegative(value, fallback) {

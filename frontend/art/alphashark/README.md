@@ -38,10 +38,10 @@ Derived from `sharks-source.jpeg` via the intermediate neutral sheet kept at
 3. Trim each pose, resize to 60% with Lanczos, and center it on a transparent
    `240x120` frame.
 4. Stack the six frames in row-major order into a `480x360` (`2x3`) sheet.
-5. Tint the neutral sheet for each tier (`palegreen`, `khaki`, `salmon`, `plum`,
-   `crimson`) with a 55% colorize, stack the five tier sheets vertically, and
-   palette-compress to 256 colors. The final sheet is `480x1800` (`2 columns x
-   15 rows`), with 3 rows / 6 frames per tier.
+5. Tint the neutral sheet for each tier (`azure`, `plum`, `palegreen`,
+   `yellowgreen`, `crimson`) with a 55% colorize, stack the five tier sheets
+   vertically, and palette-compress to 256 colors. The final sheet is
+   `480x1800` (`2 columns x 15 rows`), with 3 rows / 6 frames per tier.
 
 ### New species sheets (2026-12-29)
 
@@ -60,11 +60,11 @@ Derived from `sharks-source.jpeg` via the intermediate neutral sheet kept at
    frame.
 4. Stack the six frames in row-major order into a `480x360` (`2x3`) neutral
    sheet kept at `frontend/art/alphashark/<species>-base.png`.
-5. Tint the neutral sheet for each tier (`palegreen`, `khaki`, `salmon`, `plum`,
-   `crimson`) with a 55% colorize, stack the five tier sheets vertically, and
-   palette-compress to 256 colors. Each final species sheet is `480x1800`
-   (`2 columns x 15 rows`) with the same frame layout and tier order as
-   `shark.png`.
+5. Tint the neutral sheet for each tier (`azure`, `plum`, `palegreen`,
+   `yellowgreen`, `crimson`) with a 55% colorize, stack the five tier sheets
+   vertically, and palette-compress to 256 colors. Each final species sheet is
+   `480x1800` (`2 columns x 15 rows`) with the same frame layout and tier order
+   as `shark.png`.
 
 Frame map within each tier block (all species):
 
@@ -114,6 +114,13 @@ If a selected species image fails to load, the renderer tries the other species
 in the same length bucket, then `shark`, then any loaded species, then the
 procedural shark body. Tier colors, count badges, alphagram labels, and gameplay
 rules do not depend on species.
+
+## Tier colors
+
+Tier colors follow the number of **remaining** solutions and match the dark
+palette used by Wall of Words and Cardbox Invaders: 1 remaining is `azure`,
+2 is `plum`, 3 is `palegreen`, 4 is `yellowgreen`, and 5+ is `crimson`. A shark
+recolors to the next tier as each solution is found.
 
 ## Audio
 
