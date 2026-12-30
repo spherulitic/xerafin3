@@ -923,13 +923,13 @@ test('species selection is deterministic and rotated by alphagram length', funct
       previewShark(8, 'ABCDEFGHIJKL', 1),
       previewShark(9, 'ABCDEFGHIJKLM', 2)
     ]),
-    ['shark.png', 'anglerfish.png', 'barracuda.png', 'octopus.png',
+    ['shark.png', 'anglerfish.png', 'barracuda.png', 'garpike.png',
      'lionfish.png', 'pufferfish.png', 'stingray.png', 'shark.png',
      'anglerfish.png'],
     '5-7 and 9+ letter words rotate every species except jellyfish and octopus');
 });
 
-test('eight-letter words always select octopus and octopus is used nowhere else', function () {
+test('eight-letter words include octopus and other lengths never do', function () {
   const { renderer, ctx } = makeSpeciesRenderer();
   renderer.resize(800, 600, 1);
 
@@ -937,10 +937,18 @@ test('eight-letter words always select octopus and octopus is used nowhere else'
     renderSpecies(renderer, ctx, [
       previewShark(1, 'ABCDEFGH', 0),
       previewShark(2, 'EOPRSTUV', 1),
-      previewShark(7, 'LMNOPQRS', 2)
+      previewShark(3, 'LMNOPQRS', 2),
+      previewShark(4, 'ABCDEFGH', 0),
+      previewShark(5, 'EOPRSTUV', 1),
+      previewShark(6, 'LMNOPQRS', 2),
+      previewShark(7, 'ABCDEFGH', 0),
+      previewShark(8, 'EOPRSTUV', 1),
+      previewShark(9, 'LMNOPQRS', 2)
     ]),
-    ['octopus.png', 'octopus.png', 'octopus.png'],
-    'every 8-letter alphagram uses octopus');
+    ['shark.png', 'anglerfish.png', 'barracuda.png', 'garpike.png',
+     'lionfish.png', 'octopus.png', 'pufferfish.png', 'stingray.png',
+     'shark.png'],
+    '8-letter words rotate every species except jellyfish, including octopus');
 
   const otherLengths = [
     previewShark(1, 'ABCDE', 0),
@@ -948,11 +956,13 @@ test('eight-letter words always select octopus and octopus is used nowhere else'
     previewShark(3, 'ABCDEFG', 2),
     previewShark(4, 'ABCDEFGHI', 0),
     previewShark(5, 'ABCDEFGHIJ', 1),
-    previewShark(6, 'ABCDEFGHIJK', 2)
+    previewShark(6, 'ABCDEFGHIJK', 2),
+    previewShark(7, 'ABCDEFGHIJKL', 0),
+    previewShark(8, 'ABCDEFGHIJKLM', 1)
   ];
   const rendered = renderSpecies(renderer, ctx, otherLengths);
   assert.strictEqual(rendered.indexOf('octopus.png'), -1,
-                     'octopus is not selected for lengths other than 8');
+                     'octopus is never selected for lengths other than 8');
 });
 
 test('a shark keeps the same species across swim frames and animation time', function () {

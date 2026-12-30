@@ -50,7 +50,8 @@
     short: ['jellyfish', 'pufferfish', 'stingray'],
     long: ['shark', 'anglerfish', 'barracuda', 'garpike',
            'lionfish', 'pufferfish', 'stingray'],
-    eight: ['octopus']
+    eight: ['shark', 'anglerfish', 'barracuda', 'garpike',
+            'lionfish', 'octopus', 'pufferfish', 'stingray']
   };
 
   function speciesBucket(alpha) {
