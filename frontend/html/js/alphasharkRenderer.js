@@ -54,6 +54,22 @@
             'lionfish', 'octopus', 'pufferfish', 'stingray']
   };
 
+  var SPECIES_BITE_WORDING = {
+    shark: { name: 'Shark', action: 'Bite' },
+    anglerfish: { name: 'Anglerfish', action: 'Bite' },
+    barracuda: { name: 'Barracuda', action: 'Bite' },
+    garpike: { name: 'Garpike', action: 'Bite' },
+    jellyfish: { name: 'Jellyfish', action: 'Sting' },
+    lionfish: { name: 'Lionfish', action: 'Bite' },
+    octopus: { name: 'Octopus', action: 'Bite' },
+    pufferfish: { name: 'Pufferfish', action: 'Bite' },
+    stingray: { name: 'Stingray', action: 'Sting' }
+  };
+
+  function speciesWording(key) {
+    return SPECIES_BITE_WORDING[key] || SPECIES_BITE_WORDING.shark;
+  }
+
   function speciesBucket(alpha) {
     var length = String(alpha || '').length;
     if (length <= 4) { return SPECIES_BUCKETS.short; }
@@ -357,6 +373,8 @@
     _addMissEffect: function (event, now) {
       var pos = this._positionForEvent(event);
       var style = this._styleForEvent(event);
+      var species = this._speciesForEvent(event) || 'shark';
+      if (event) { event.species = species; }
       this.effects.push({
         type: 'miss', start: now, duration: 520,
         x: pos.x, y: pos.y
@@ -371,7 +389,7 @@
         toX: Layout.LOGICAL_WIDTH - 200,
         toY: Layout.LOGICAL_HEIGHT / 2,
         style: style,
-        species: this._speciesForEvent(event),
+        species: species,
         tierColor: pos.tierColor || this._tierForEvent(event).color,
         seed: Number(event.sharkId) || 1
       });
@@ -780,6 +798,15 @@
         return available.indexOf('shark') !== -1 ? 'shark' : available[0];
       }
       return this._resolveSpeciesKey(alpha, id);
+    },
+
+    speciesName: function (key) {
+      return speciesWording(key).name;
+    },
+
+    speciesBiteLabel: function (key) {
+      var wording = speciesWording(key);
+      return wording.name + ' ' + wording.action + '!';
     },
 
     _drawSharkPose: function (ctx, x, y, frameInTier, tierColor, scale, alpha,

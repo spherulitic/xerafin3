@@ -192,6 +192,15 @@ async function start(harness) {
   return harness.game;
 }
 
+function loadSpeciesImages(game) {
+  const manifest = game.renderer.assetManifest || {};
+  Object.keys(manifest).forEach(function (key) {
+    if (manifest[key] && manifest[key].species) {
+      game.renderer.images[key] = {};
+    }
+  });
+}
+
 test('starts a wave, spawns sharks, accepts solutions, and reaches quiz complete',
   async function () {
     const harness = makeSessionWindow({
@@ -677,6 +686,7 @@ test('misses reduce health to zero, move questions to Missed, and stop the sessi
     const server = harness.server;
     try {
       await start(harness);
+      loadSpeciesImages(game);
       let now = 1000;
       game.onFrame(0, now);
       now += 1000;
@@ -699,10 +709,10 @@ test('misses reduce health to zero, move questions to Missed, and stop the sessi
       }
       await drain();
 
-      assert.strictEqual(game.state, 'dying');
+      assert.strictEqual(game.state, 'bite');
       assert.strictEqual(game.engine.status, 'game-over');
       assert.strictEqual(game.getRenderSnapshot().status, 'running',
-                         'overlay waits for the swallow animation');
+                         'overlay waits for the swallow and bite review');
       assert.strictEqual(game.getRenderSnapshot().health, 0);
       assert.strictEqual(server.submitCalls.length, 3);
       assert.strictEqual(server.submitCalls.every(function (c) { return c.correct === false; }),
@@ -711,7 +721,19 @@ test('misses reduce health to zero, move questions to Missed, and stop the sessi
       assert.strictEqual(w.document.getElementById('rightButton').disabled, true);
       assert.strictEqual(w.document.querySelectorAll('#invMissedDiv .invAlphaDiv').length, 3);
 
-      game.onFrame(1000, now);
+      game.onFrame(1500, now);
+      assert.strictEqual(game.state, 'bite-splash',
+                         'the fatal miss shows the bite review before game over');
+      assert.strictEqual(game.getRenderSnapshot().status, 'running');
+      assert.strictEqual(w.document.querySelector('.alphasharkBiteSplash h3').textContent,
+                         'Barracuda Bite!');
+      assert.ok(w.document.body.textContent.indexOf('Health: 0%') !== -1);
+      assert.strictEqual(w.document.querySelectorAll(
+        '.alphasharkBiteAnswerMissing').length, 1);
+      assert.notStrictEqual(w.document.getElementById('rightButton').textContent,
+                            'New Game', 'game over waits for the bite review');
+
+      w.document.getElementById('alphasharkContinueButton').click();
       assert.strictEqual(game.state, 'game-over');
       assert.strictEqual(game.getRenderSnapshot().status, 'game-over');
       assert.strictEqual(w.document.getElementById('rightButton').textContent, 'New Game');
@@ -843,6 +865,54 @@ test('bite splash lists typed answers green and missing answers red with updated
       w.close();
     }
   });
+
+test('bite splash names the fish that actually missed', async function () {
+  const harness = makeSessionWindow({ questions: [questionPayload('ABCD', 1)] });
+  const w = harness.w;
+  const game = harness.game;
+  try {
+    await start(harness);
+    loadSpeciesImages(game);
+    game.onFrame(0, 1000);
+    game.engine.health = 50;
+    game.onFrame(100000, 2000);
+    game.onFrame(1500, 3000);
+    assert.strictEqual(game.state, 'bite-splash');
+    assert.strictEqual(w.document.querySelector('.alphasharkBiteSplash h3').textContent,
+                       'Jellyfish Sting!');
+    assert.strictEqual(w.document.body.textContent.indexOf('Shark Bite!'), -1);
+    assert.ok(w.document.body.textContent.indexOf('Health: 26%') !== -1);
+
+    w.document.getElementById('alphasharkContinueButton').click();
+    assert.strictEqual(game.state, 'active');
+  } finally {
+    game.destroy();
+    w.close();
+  }
+});
+
+test('a multi-fish bite names each fish under a generic heading', async function () {
+  const harness = makeSessionWindow({ questions: [questionPayload('ABCD', 1)] });
+  const w = harness.w;
+  const game = harness.game;
+  try {
+    await start(harness);
+    game._renderBiteSplash(40, 100, [
+      { alpha: 'ABCD', species: 'lionfish', answers: ['ABCD'], typedAnswers: [] },
+      { alpha: 'EFGH', species: 'jellyfish', answers: ['EFGH'], typedAnswers: [] }
+    ], false);
+    assert.strictEqual(w.document.querySelector('.alphasharkBiteSplash h3').textContent,
+                       'Fish Attack!');
+    assert.deepStrictEqual(
+      Array.from(w.document.querySelectorAll('.alphasharkBiteFish')).map(function (el) {
+        return el.textContent;
+      }),
+      ['Lionfish', 'Jellyfish']);
+  } finally {
+    game.destroy();
+    w.close();
+  }
+});
 
 test('a wrong answer that empties health ends the game', async function () {
   const harness = makeSessionWindow({ questions: [questionPayload('ABCDEG', 2)] });
